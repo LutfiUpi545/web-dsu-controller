@@ -1,0 +1,19 @@
+[package]
+name = "dsu-web-bridge"
+version = "2.1.0"
+edition = "2021"
+license = "MIT"
+description = "Ultra-light zero-dependency Rust Cemuhook DSU + PC WLAN Web Gamepad Bridge"
+
+[[bin]]
+name = "DSUWebBridge"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSU &amp; WLAN Web Controller — PC Host</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/host.css?v=2.0.0" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/icon.svg" alt="" class="brand-icon" />
+      <div>
+        <h1>DSU &amp; WLAN Web Controller</h1>
+        <p class="brand-sub">Cemuhook UDP + PC Keyboard/Mouse/vPad WLAN • Custom Layout &amp; Gyro Vault</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" id="dsuCopyBtn" class="dsu-pill" title="Klik untuk copy alamat DSU Server">
+        <span class="dot" id="dsuDot"></span>
+        <span id="dsuPillText">DSU UDP 127.0.0.1:26760</span>
+      </button>
+      <button type="button" id="openImportBtn" class="btn ghost">Import Kode DSU1</button>
+      <button type="button" id="openProfileModalBtn" class="btn primary">+ Custom Profile</button>
+      <button type="button" id="openGuideModalBtn" class="btn ghost">Setup &amp; .ini</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: QR & Connection -->
+    <aside class="panel qr-panel">
+      <div class="panel-head">
+        <h2>Scan QR di HP</h2>
+        <span class="badge-live" id="connectedCountBadge">0 / 4 HP</span>
+      </div>
+
+      <div class="proto-switch" id="protoSwitch" role="group" aria-label="Protocol">
+        <button type="button" class="proto-btn active" data-proto="https">
+          HTTPS <small>Gyro + Motion</small>
+        </button>
+        <button type="button" class="proto-btn" data-proto="http">
+          HTTP <small>Tombol Saja</small>
+        </button>
+      </div>
+
+      <div class="qr-box">
+        <img id="qrImg" src="/api/qr.svg" alt="QR Code DSU Web Controller" />
+      </div>
+
+      <div class="auto-mode-banner" id="autoModeBanner">
+        <span class="auto-mode-label">Scan QR otomatis masuk mode:</span>
+        <strong id="autoModeName">Wii Remote</strong>
+      </div>
+
+      <div class="url-row">
+        <code id="joinUrlBox" class="url-box">Loading...</code>
+        <button type="button" id="copyUrlBtn" class="btn sm ghost">Copy</button>
+      </div>
+
+      <label class="field-label" for="ipSelect">Interface Jaringan (Wi-Fi / Hotspot LAN)</label>
+      <select id="ipSelect" class="select"></select>
+
+      <div class="hint-box" id="httpsHintBox">
+        <strong>Tips Motion / Gyro &amp; iOS:</strong> Di Android Chrome, tambahkan URL LAN ini ke <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code> agar sensor gyro aktif mulus tanpa sertifikat! Proteksi anti-pinch-zoom multi-touch iOS aktif otomatis.
+      </div>
+
+      <div class="emulator-box" id="emulatorStatusBox">
+        <div class="emu-title">Status Output Emulator (DSU UDP)</div>
+        <div class="emu-body" id="emulatorStatusText">Menunggu Dolphin / Cemu / Yuzu / Ryujinx di <code>127.0.0.1:26760</code>...</div>
+      </div>
+
+      <div class="qr-footer-actions">
+        <a id="previewControllerLink" href="/" target="_blank" class="btn sm ghost full">Buka Preview Controller (bisa uji 21:9)</a>
+      </div>
+    </aside>
+
+    <!-- RIGHT: PC WLAN Output + Global Mode + Shared Vault + Per-Slot Overrides -->
+    <section class="main-col">
+      <!-- NEW: PC / Laptop WLAN Controller Output (Non-DSU!) -->
+      <div class="panel pc-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Output Controller Laptop / PC (WLAN — Tanpa Wajib DSU)</h2>
+            <p class="sub">Gunakan HP sebagai controller game PC biasa lewat Wi-Fi lokal (Steam, indie games, browser games, PPSSPP, PCSX2, dll) bersamaan atau terpisah dari DSU.</p>
+          </div>
+          <span class="pill" id="pcBackendBadge">Backend: Checking...</span>
+        </div>
+
+        <div class="pc-grid">
+          <label class="pc-toggle">
+            <input type="checkbox" id="pcDsuChk" checked />
+            <div><strong>DSU UDP (Emulator)</strong><small>Dolphin / Cemu / Yuzu / Ryujinx</small></div>
+          </label>
+          <label class="pc-toggle">
+            <input type="checkbox" id="pcKbChk" />
+            <div><strong>Keyboard PC (Zero-Install)</strong><small>Win32 SendInput (WASD / Arrow)</small></div>
+          </label>
+          <label class="pc-toggle">
+            <input type="checkbox" id="pcMouseChk" />
+            <div><strong>Mouse Aim (Gyro / Stick)</strong><small>Gerakkan kursor PC dari HP</small></div>
+          </label>
+          <label class="pc-toggle">
+            <input type="checkbox" id="pcVpadChk" checked />
+            <div><strong>Virtual Gamepad</strong><small>Linux /dev/uinput &bull; Win ViGEm</small></div>
+          </label>
+        </div>
+
+        <div class="pc-sub-row">
+          <div class="pc-field">
+            <label class="field-label" for="pcKeyPresetSel">Preset Keyboard PC</label>
+            <select id="pcKeyPresetSel" class="select sm">
+              <option value="wasd">WASD + Space/E/R/F/Shift/Mouse</option>
+              <option value="arrows">Arrow Keys + Z/X/C/V (Retro/Arcade)</option>
+              <option value="platformer">Platformer (WASD + Space/Shift/J/K)</option>
+            </select>
+          </div>
+          <div class="pc-field">
+            <label class="field-label" for="pcMouseSrcSel">Sumber Mouse Aim</label>
+            <select id="pcMouseSrcSel" class="select sm">
+              <option value="gyro">Gyroscope HP</option>
+              <option value="right_stick">Right Stick</option>
+              <option value="both">Gyro + Right Stick</option>
+            </select>
+          </div>
+          <div class="pc-field">
+            <label class="field-label" for="pcMouseSlotSel">Slot Mouse Aim</label>
+            <select id="pcMouseSlotSel" class="select sm">
+              <option value="0">P1 saja</option>
+              <option value="1">P2 saja</option>
+              <option value="-1">Semua Slot Aktif</option>
+            </select>
+          </div>
+          <div class="pc-field">
+            <label class="field-label" for="pcMouseSens">Sens Mouse: <strong id="pcMouseSensV">1.0x</strong></label>
+            <input id="pcMouseSens" type="range" min="0.2" max="4.0" step="0.1" value="1.0" class="range" />
+          </div>
+        </div>
+        <div class="pc-note" id="pcStatusNote">Status backend sedang dicek...</div>
+      </div>
+
+      <!-- Global 1-for-All Panel -->
+      <div class="panel global-panel">
+        <div class="panel-head">
+          <div>
+            <h2>1. Mode Global (1 Setting untuk Semua HP)</h2>
+            <p class="sub">Pilih emulator/controller di sini — semua HP yang scan QR langsung otomatis menyesuaikan tanpa setting satu per satu di HP.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" id="recenterAllBtn" class="btn sm ghost">Recenter Gyro Semua</button>
+            <button type="button" id="resetAllGlobalBtn" class="btn sm ghost">Samakan Semua ke Global</button>
+          </div>
+        </div>
+
+        <div class="section-label">Preset Cepat (1 Klik)</div>
+        <div class="bundle-grid" id="bundleGrid">
+          <button type="button" class="bundle-btn" data-bundle="pc_wlan">
+            <span class="b-emu">PC / Laptop WLAN</span>
+            <strong>PC Gamepad (Non-DSU)</strong>
+            <small>Xbox Layout + Keyboard/vPad</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="dolphin_wiimote">
+            <span class="b-emu">Dolphin Wii</span>
+            <strong>Wii Remote</strong>
+            <small>Portrait + Gyro + IR</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="dolphin_sideways">
+            <span class="b-emu">Dolphin Wii</span>
+            <strong>Wii Sideways</strong>
+            <small>Landscape (Mario Kart / NSMB)</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="dolphin_nunchuk_2p">
+            <span class="b-emu">Dolphin Wii (2 HP)</span>
+            <strong>Remote + Nunchuk</strong>
+            <small>P1 Nunchuk + P2 Remote</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="dolphin_combo_1p">
+            <span class="b-emu">Dolphin Wii (1 HP)</span>
+            <strong>Remote+Nunchuk Hybrid</strong>
+            <small>Stick C/Z + A/B/1/2 di 1 HP</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="cemu_classic">
+            <span class="b-emu">Dolphin / Cemu</span>
+            <strong>Wii Classic / GamePad</strong>
+            <small>Dual Stick + ZL/ZR + Gyro</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="switch_pro">
+            <span class="b-emu">Yuzu / Ryujinx</span>
+            <strong>Switch Pro</strong>
+            <small>Full Pro Pad + Gyro</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="switch_joycon_pair">
+            <span class="b-emu">Yuzu / Ryujinx (2 HP)</span>
+            <strong>Joy-Con L + R</strong>
+            <small>P1 Left + P2 Right + Magic</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="xbox_360">
+            <span class="b-emu">PC / Emulator</span>
+            <strong>Xbox 360 Pad</strong>
+            <small>Ergonomic 21:9 + Dual Stick</small>
+          </button>
+          <button type="button" class="bundle-btn" data-bundle="ds4">
+            <span class="b-emu">Native DSU</span>
+            <strong>DualShock 4</strong>
+            <small>Full Touchpad + 6-Axis</small>
+          </button>
+        </div>
+
+        <div class="global-select-row">
+          <div class="global-select-col">
+            <label class="field-label" for="globalProfileSelect">Profile Global Aktif (Built-in, Custom &amp; Shared Vault)</label>
+            <select id="globalProfileSelect" class="select"></select>
+          </div>
+          <div class="global-meta-pill" id="globalProfileDesc"></div>
+        </div>
+
+        <div id="customProfilesBar" class="custom-profiles-bar hidden">
+          <div class="section-label">Custom Profiles (Laptop)</div>
+          <div id="customProfilesList" class="custom-chips"></div>
+        </div>
+      </div>
+
+      <!-- NEW: Shared Vault (Custom Layout & Gyro submitted from Phones) -->
+      <div class="panel vault-panel">
+        <div class="panel-head">
+          <div>
+            <h2>2. Shared Vault (Layout &amp; Gyro Buatan Device)</h2>
+            <p class="sub">Setiap HP bisa membuat custom layout &amp; tuning gyro sendiri (tersimpan di cache browser HP-nya masing-masing), lalu klik <strong>Kirim ke Laptop Vault</strong> agar muncul di sini dan bisa di-apply ke device lain!</p>
+          </div>
+        </div>
+        <div id="sharedVaultGrid" class="vault-grid">
+          <div class="telemetry-empty">Belum ada custom layout dari HP. Buka tombol <strong>✎ Custom</strong> di HP untuk membuat &amp; mengirim layout, atau klik <strong>Import Kode DSU1</strong>.</div>
+        </div>
+      </div>
+
+      <!-- Per-Slot Controls (Error Mitigation & Mixed Setups) -->
+      <div class="panel slots-panel">
+        <div class="panel-head">
+          <div>
+            <h2>3. Slot Controller &amp; Mitigasi Error Per-HP (P1 – P4)</h2>
+            <p class="sub">Default tiap slot mengikuti <strong>Global</strong>. Ubah ke <strong>Profil Sendiri</strong> jika satu HP butuh layout atau perbaikan gyro/axis khusus.</p>
+          </div>
+        </div>
+        <div id="slotsGrid" class="slots-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Custom Profile Builder Modal -->
+  <div id="profileModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="profileModal"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="profileModalTitle">Buat Custom Profile</h3>
+        <button type="button" class="icon-close" data-close-modal="profileModal">&times;</button>
+      </div>
+      <form id="profileForm" class="modal-body">
+        <input type="hidden" id="pfId" />
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="pfName">Nama Profile</label>
+            <input id="pfName" class="input" type="text" placeholder="Contoh: Mario Kart 21:9 / Aim Pro" required />
+          </div>
+          <div>
+            <label class="field-label" for="pfLayout">Base Controller Layout</label>
+            <select id="pfLayout" class="select">
+              <option value="wii_remote">Wii Remote (Portrait)</option>
+              <option value="wii_sideways">Wii Remote Sideways (Landscape)</option>
+              <option value="wii_nunchuk">Wii Nunchuk (Portrait)</option>
+              <option value="wii_combo">Wii Remote + Nunchuk (1 HP Landscape)</option>
+              <option value="wii_classic">Wii Classic / Wii U GamePad</option>
+              <option value="switch_pro">Switch Pro Controller</option>
+              <option value="joycon_left">Joy-Con Left (+ Magic Swipe)</option>
+              <option value="joycon_right">Joy-Con Right (+ Magic Swipe)</option>
+              <option value="xbox_360">Xbox 360 / Standard Pad</option>
+              <option value="ds4">DualShock 4 (Touchpad + 6-Axis)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="pfOrientation">Orientasi Layar HP</label>
+            <select id="pfOrientation" class="select">
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+              <option value="auto">Auto</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="pfMotionMode">Mode Motion / Gyro</label>
+            <select id="pfMotionMode" class="select">
+              <option value="full">Full 6-Axis (Gyro + Tilt + Shake)</option>
+              <option value="gyro_only">Gyro Aim Only</option>
+              <option value="tilt_only">Tilt / Steering Only</option>
+              <option value="shake_only">Shake Only</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="pfGyroSens">Sensitivitas Gyro: <strong id="pfGyroSensVal">1.0x</strong></label>
+            <input id="pfGyroSens" type="range" min="0.2" max="4.0" step="0.1" value="1.0" class="range" />
+          </div>
+          <div>
+            <label class="field-label" for="pfAccelSens">Sensitivitas Accel / Shake: <strong id="pfAccelSensVal">1.0x</strong></label>
+            <input id="pfAccelSens" type="range" min="0.2" max="4.0" step="0.1" value="1.0" class="range" />
+          </div>
+          <div>
+            <label class="field-label" for="pfDeadzone">Gyro Deadzone: <strong id="pfDeadzoneVal">0.6°/s</strong></label>
+            <input id="pfDeadzone" type="range" min="0" max="15" step="0.2" value="0.6" class="range" />
+          </div>
+          <div>
+            <label class="field-label" for="pfSmooth">Gyro Smoothing: <strong id="pfSmoothVal">25%</strong></label>
+            <input id="pfSmooth" type="range" min="0" max="0.9" step="0.05" value="0.25" class="range" />
+          </div>
+        </div>
+
+        <div class="checks-grid">
+          <label class="chk"><input type="checkbox" id="pfRumble" checked /> Aktifkan Getar / Rumble</label>
+          <label class="chk"><input type="checkbox" id="pfSwapYR" /> Swap Yaw ↔ Roll (Setir Wii)</label>
+          <label class="chk"><input type="checkbox" id="pfMagic" /> Magic Swipe Triggers</label>
+          <label class="chk"><input type="checkbox" id="pfLock" /> Fitur Lock Tombol (Hold)</label>
+          <label class="chk"><input type="checkbox" id="pfInvStickY" /> Invert Stick Y</label>
+          <label class="chk"><input type="checkbox" id="pfInvPitch" /> Invert Gyro Pitch</label>
+          <label class="chk"><input type="checkbox" id="pfInvYaw" /> Invert Gyro Yaw</label>
+          <label class="chk"><input type="checkbox" id="pfInvRoll" /> Invert Gyro Roll</label>
+        </div>
+
+        <div class="remap-section">
+          <div class="section-label">Opsional: Remap Tombol</div>
+          <div class="remap-row">
+            <select id="remapSrc" class="select sm">
+              <option value="">-- Tombol Asal --</option>
+              <option value="cross">Cross (Wii A / Xbox A)</option>
+              <option value="circle">Circle (Wii 2 / Xbox B)</option>
+              <option value="square">Square (Wii B / Xbox X)</option>
+              <option value="triangle">Triangle (Wii 1 / Xbox Y)</option>
+              <option value="l1">L1 / L / C</option>
+              <option value="r1">R1 / R</option>
+              <option value="l2">L2 / ZL / Z</option>
+              <option value="r2">R2 / ZR</option>
+              <option value="share">Share / -</option>
+              <option value="options">Options / +</option>
+              <option value="home">Home / PS</option>
+              <option value="touchBtn">Touch / Shake</option>
+            </select>
+            <span>&rarr;</span>
+            <select id="remapDst" class="select sm">
+              <option value="">-- Jadi Tombol --</option>
+              <option value="cross">Cross (Wii A / Xbox A)</option>
+              <option value="circle">Circle (Wii 2 / Xbox B)</option>
+              <option value="square">Square (Wii B / Xbox X)</option>
+              <option value="triangle">Triangle (Wii 1 / Xbox Y)</option>
+              <option value="l1">L1 / L / C</option>
+              <option value="r1">R1 / R</option>
+              <option value="l2">L2 / ZL / Z</option>
+              <option value="r2">R2 / ZR</option>
+              <option value="share">Share / -</option>
+              <option value="options">Options / +</option>
+              <option value="home">Home / PS</option>
+              <option value="touchBtn">Touch / Shake</option>
+              <option value="none">Nonaktifkan</option>
+            </select>
+            <button type="button" id="addRemapBtn" class="btn sm ghost">Tambah</button>
+          </div>
+          <div id="remapTags" class="remap-tags"></div>
+        </div>
+
+        <div class="modal-foot">
+          <div class="apply-target">
+            <label class="field-label" for="pfApplyTarget">Terapkan Setelah Simpan:</label>
+            <select id="pfApplyTarget" class="select sm">
+              <option value="none">Simpan saja</option>
+              <option value="global">Jadikan Mode Global (Semua HP)</option>
+              <option value="slot_0">Pasang ke Slot P1</option>
+              <option value="slot_1">Pasang ke Slot P2</option>
+              <option value="slot_2">Pasang ke Slot P3</option>
+              <option value="slot_3">Pasang ke Slot P4</option>
+            </select>
+          </div>
+          <div class="modal-btns">
+            <button type="button" class="btn ghost" data-close-modal="profileModal">Batal</button>
+            <button type="submit" class="btn primary">Simpan Profile</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import Share Code Modal -->
+  <div id="importModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="importModal"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Import Kode Share (DSU1:...) ke Laptop Vault</h3>
+        <button type="button" class="icon-close" data-close-modal="importModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="sub">Tempel kode share <code>DSU1:...</code> yang dibuat dari HP atau perangkat lain. Preset akan tersimpan di Laptop Vault dan langsung bisa di-apply ke semua HP atau slot tertentu.</p>
+        <textarea id="importCodeInput" class="input" rows="4" placeholder="DSU1:..."></textarea>
+        <div class="modal-foot">
+          <div class="apply-target">
+            <select id="importApplyTarget" class="select sm">
+              <option value="none">Simpan ke Shared Vault saja</option>
+              <option value="global">Simpan &amp; Apply Global</option>
+              <option value="slot_0">Simpan &amp; Apply ke P1</option>
+              <option value="slot_1">Simpan &amp; Apply ke P2</option>
+            </select>
+          </div>
+          <div class="modal-btns">
+            <button type="button" class="btn ghost" data-close-modal="importModal">Batal</button>
+            <button type="button" id="doImportBtn" class="btn primary">Import ke Vault</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setup & Dolphin .ini Modal -->
+  <div id="guideModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="guideModal"></div>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3>Setup Emulator (DSU) &amp; Game PC WLAN (Non-DSU)</h3>
+        <button type="button" class="icon-close" data-close-modal="guideModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-grid">
+          <div class="guide-card">
+            <h4>1. Dolphin Emulator (Wii)</h4>
+            <ol>
+              <li>Buka <strong>Controllers &rarr; Alternate Input Sources</strong> &rarr; Enable &rarr; Add <code>127.0.0.1</code> port <code id="guideDsuPort">26760</code>.</li>
+              <li>Download <code>.ini</code> di bawah ke <code>Documents\Dolphin Emulator\Config\Profiles\Wiimote\</code> lalu <strong>Load</strong>.</li>
+            </ol>
+            <div class="ini-downloads">
+              <select id="iniSlotSelect" class="select sm">
+                <option value="0">P1 (DSUClient/0/)</option>
+                <option value="1">P2 (DSUClient/1/)</option>
+                <option value="2">P3 (DSUClient/2/)</option>
+                <option value="3">P4 (DSUClient/3/)</option>
+              </select>
+              <div class="ini-btns">
+                <button type="button" class="btn sm primary" data-ini="wiimote">Wii Remote .ini</button>
+                <button type="button" class="btn sm ghost" data-ini="sideways">Sideways .ini</button>
+                <button type="button" class="btn sm ghost" data-ini="combo_1phone">Combo 1 HP .ini</button>
+                <button type="button" class="btn sm ghost" data-ini="nunchuk_2phone">Nunchuk 2 HP .ini</button>
+                <button type="button" class="btn sm ghost" data-ini="classic">Classic .ini</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="guide-card">
+            <h4>2. Game PC Biasa (WLAN Tanpa DSU!)</h4>
+            <ol>
+              <li><strong>Mode Keyboard + Mouse (Zero-Install):</strong> Cukup centang <em>Keyboard PC</em> / <em>Mouse Aim</em> di dashboard. Di Windows langsung bekerja lewat Win32 <code>SendInput</code> tanpa driver!</li>
+              <li><strong>Mode Virtual Xbox 360 (XInput):</strong>
+                <ul>
+                  <li><strong>Linux:</strong> Otomatis aktif jika <code>/dev/uinput</code> writable.</li>
+                  <li><strong>Windows:</strong> Install ViGEmBus lalu jalankan:<br/><code>pip install vgamepad websockets</code><br/><code>python bridges/vigem_bridge.py</code></li>
+                </ul>
+              </li>
+            </ol>
+            <h4>3. Cemu / Yuzu / Ryujinx / Citra</h4>
+            <p>Tambahkan CemuhookUDP Server <code>127.0.0.1:26760</code> sekali saja &mdash; semua 4 HP (Slot 0&ndash;3) otomatis terdeteksi!</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/host.js?v=2.0.0"></script>
+</body>
+</html>

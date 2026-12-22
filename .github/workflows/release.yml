@@ -1,0 +1,67 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build & Verify Linux x64
+        run: |
+          cargo build --release --manifest-path bridge-rs/Cargo.toml
+          mkdir -p dist
+          cp bridge-rs/target/release/DSUWebBridge dist/DSUWebBridge-linux
+          node test/verify_e2e.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bin
+          path: dist/DSUWebBridge-linux
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows x64
+        run: cargo build --release --manifest-path bridge-rs/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bin
+          path: bridge-rs/target/release/DSUWebBridge.exe
+
+  publish:
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Generate SHA256 Checksums
+        run: |
+          mkdir -p release-files
+          cp artifacts/linux-bin/DSUWebBridge-linux release-files/
+          cp artifacts/windows-bin/DSUWebBridge.exe release-files/
+          cd release-files
+          sha256sum DSUWebBridge.exe DSUWebBridge-linux > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          generate_release_notes: true
+          files: |
+            release-files/DSUWebBridge.exe
+            release-files/DSUWebBridge-linux
+            release-files/SHA256SUMS.txt

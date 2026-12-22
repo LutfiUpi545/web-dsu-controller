@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="theme-color" content="#f8fafc" />
+  <title>DSU Web Controller</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css?v=2.0.0" />
+  <link rel="stylesheet" href="/studio.css?v=2.0.0" />
+</head>
+<body>
+  <!-- Ultra-compact floating status bar -->
+  <header class="hud-bar" id="hudBar">
+    <div class="hud-left">
+      <span class="conn-dot" id="connDot"></span>
+      <span class="hud-slot" id="hudSlot">Connecting...</span>
+      <span class="hud-mode-tag hidden" id="hudModeTag">Custom</span>
+    </div>
+    <div class="hud-right">
+      <button type="button" id="gyroBtn" class="hud-btn hidden">Aktifkan Gyro</button>
+      <button type="button" id="recenterBtn" class="hud-btn hidden" title="Recenter Gyro / IR">Recenter</button>
+      <button type="button" id="lockModeBtn" class="hud-btn hidden" title="Mode Kunci Tombol (Hold Lock)">🔓 Lock</button>
+      <button type="button" id="studioBtn" class="hud-btn" title="Custom Layout, Gyro & Share">✎ Custom</button>
+      <button type="button" id="themeBtn" class="hud-btn" title="Ganti Tema Terang / Gelap">☾</button>
+      <button type="button" id="fsBtn" class="hud-btn" title="Fullscreen">⛶</button>
+    </div>
+  </header>
+
+  <!-- Muted / Error / Toast Banner -->
+  <div id="overlayBanner" class="overlay-banner hidden"></div>
+
+  <!-- Dynamic Controller Surface -->
+  <main id="padRoot" class="pad-root" aria-label="DSU Game Controller"></main>
+
+  <!-- Custom Layout + Gyro/Motion + Browser Cache & Share Studio -->
+  <div id="studioOverlay" class="studio-overlay hidden" role="dialog" aria-modal="true" aria-label="Custom Controller Studio">
+    <div class="studio-shell">
+      <div class="studio-head">
+        <div class="studio-tabs" role="tablist">
+          <button type="button" class="stab active" data-stab="layout">Layout Editor</button>
+          <button type="button" class="stab" data-stab="motion">Gyro &amp; Motion</button>
+          <button type="button" class="stab" data-stab="share">Cache &amp; Share</button>
+        </div>
+        <button type="button" id="studioCloseBtn" class="studio-close" aria-label="Tutup">&times;</button>
+      </div>
+
+      <!-- TAB 1: DRAG & DROP CUSTOM LAYOUT EDITOR -->
+      <section class="studio-pane active" data-spane="layout">
+        <div class="ed-toolbar">
+          <select id="edTemplateSel" class="st-sel" title="Mulai dari template">
+            <option value="">Template...</option>
+            <option value="wii_remote">Wii Remote</option>
+            <option value="wii_sideways">Wii Sideways</option>
+            <option value="wii_nunchuk">Wii Nunchuk</option>
+            <option value="wii_combo">Wii Remote+Nunchuk</option>
+            <option value="wii_classic">Wii Classic</option>
+            <option value="switch_pro">Switch Pro</option>
+            <option value="xbox_360">Xbox 360</option>
+            <option value="ds4">DualShock 4</option>
+            <option value="blank">Kosong</option>
+          </select>
+          <select id="edOrientSel" class="st-sel" title="Orientasi">
+            <option value="landscape">Landscape</option>
+            <option value="portrait">Portrait</option>
+          </select>
+          <select id="edAspectSel" class="st-sel" title="Preview Rasio Layar">
+            <option value="full">Layar Ini</option>
+            <option value="21:9">Preview 21:9</option>
+            <option value="16:9">Preview 16:9</option>
+            <option value="9:21">Preview 9:21</option>
+          </select>
+          <label class="st-chk"><input type="checkbox" id="edSnapChk" checked /> Grid</label>
+          <button type="button" id="edAddBtn" class="st-btn primary">+ Tombol</button>
+          <button type="button" id="edApplyNowBtn" class="st-btn ok">Pakai</button>
+        </div>
+
+        <div class="ed-stage-wrap">
+          <div id="edCanvas" class="ed-canvas show-grid"></div>
+        </div>
+
+        <div id="edInspector" class="ed-inspector">
+          <span class="ed-hint">Geser komponen di atas, atau ketuk untuk ubah ukuran, label &amp; binding tombol.</span>
+        </div>
+
+        <div class="ed-palette">
+          <button type="button" class="pal-btn" data-add="btn:cross:A">A</button>
+          <button type="button" class="pal-btn" data-add="btn:circle:B">B</button>
+          <button type="button" class="pal-btn" data-add="btn:square:X">X</button>
+          <button type="button" class="pal-btn" data-add="btn:triangle:Y">Y</button>
+          <button type="button" class="pal-btn" data-add="btn:l1:L1">L1</button>
+          <button type="button" class="pal-btn" data-add="btn:r1:R1">R1</button>
+          <button type="button" class="pal-btn" data-add="btn:l2:L2">L2</button>
+          <button type="button" class="pal-btn" data-add="btn:r2:R2">R2</button>
+          <button type="button" class="pal-btn" data-add="btn:options:+">+</button>
+          <button type="button" class="pal-btn" data-add="btn:share:-">-</button>
+          <button type="button" class="pal-btn" data-add="btn:home:H">Home</button>
+          <button type="button" class="pal-btn" data-add="dpad:dpad:D-Pad">D-Pad</button>
+          <button type="button" class="pal-btn" data-add="stick_l:ls:L-Stick">L-Stick</button>
+          <button type="button" class="pal-btn" data-add="stick_r:rs:R-Stick">R-Stick</button>
+          <button type="button" class="pal-btn" data-add="touchpad:touch:IR/Touch">Touchpad</button>
+          <button type="button" class="pal-btn" data-add="shake:shake:SHAKE">Shake</button>
+        </div>
+      </section>
+
+      <!-- TAB 2: ADVANCED GYRO & MOTION CUSTOMIZER -->
+      <section class="studio-pane" data-spane="motion">
+        <div class="motion-live-card">
+          <div class="ml-title">Monitor Sensor Real-time</div>
+          <div class="ml-grid">
+            <div><small>Accel X</small><div class="ml-bar"><i id="mlAx"></i></div><span id="mlAxV">0.00g</span></div>
+            <div><small>Accel Y</small><div class="ml-bar"><i id="mlAy"></i></div><span id="mlAyV">-1.00g</span></div>
+            <div><small>Accel Z</small><div class="ml-bar"><i id="mlAz"></i></div><span id="mlAzV">0.00g</span></div>
+            <div><small>Pitch</small><div class="ml-bar purple"><i id="mlGp"></i></div><span id="mlGpV">0°/s</span></div>
+            <div><small>Yaw</small><div class="ml-bar purple"><i id="mlGy"></i></div><span id="mlGyV">0°/s</span></div>
+            <div><small>Roll</small><div class="ml-bar purple"><i id="mlGr"></i></div><span id="mlGrV">0°/s</span></div>
+          </div>
+          <div class="ml-actions">
+            <button type="button" id="stGyroPermBtn" class="st-btn primary">Aktifkan / Uji Sensor</button>
+            <button type="button" id="stRecenterBtn" class="st-btn">Kalibrasi / Recenter</button>
+          </div>
+        </div>
+
+        <div class="motion-form">
+          <div class="mf-row">
+            <label>Mode Motion</label>
+            <select id="mfMotionMode" class="st-sel">
+              <option value="full">Full 6-Axis (Gyro + Tilt + Shake)</option>
+              <option value="gyro_only">Gyro Aim Only (Stabil)</option>
+              <option value="tilt_only">Tilt / Steering Only (Mario Kart)</option>
+              <option value="shake_only">Shake Only (NSMB / Party)</option>
+              <option value="off">Off (Matikan Sensor)</option>
+            </select>
+          </div>
+          <div class="mf-row">
+            <label>Aktivasi Gyro</label>
+            <select id="mfActivateMode" class="st-sel">
+              <option value="always">Selalu Aktif</option>
+              <option value="hold">Tahan Tombol (Hold to Aim)</option>
+              <option value="toggle">Toggle Tombol</option>
+            </select>
+          </div>
+          <div class="mf-row" id="mfActivateBtnRow">
+            <label>Tombol Aktivasi Gyro</label>
+            <select id="mfActivateBtn" class="st-sel">
+              <option value="l2">L2 / ZL / Z</option>
+              <option value="r2">R2 / ZR</option>
+              <option value="l1">L1 / L / C</option>
+              <option value="r1">R1 / R</option>
+              <option value="square">B / Square / X</option>
+              <option value="touchBtn">Touchpad / Shake</option>
+            </select>
+          </div>
+
+          <div class="mf-slider"><label>Master Gyro: <b id="mfGyroMasterV">1.0x</b></label><input type="range" id="mfGyroMaster" min="0.1" max="4.0" step="0.1" value="1.0" /></div>
+          <div class="mf-slider"><label>Gyro Pitch (Atas/Bawah): <b id="mfGyroPitchV">1.0x</b></label><input type="range" id="mfGyroPitch" min="0.1" max="3.0" step="0.1" value="1.0" /></div>
+          <div class="mf-slider"><label>Gyro Yaw (Kiri/Kanan): <b id="mfGyroYawV">1.0x</b></label><input type="range" id="mfGyroYaw" min="0.1" max="3.0" step="0.1" value="1.0" /></div>
+          <div class="mf-slider"><label>Gyro Roll (Miring): <b id="mfGyroRollV">1.0x</b></label><input type="range" id="mfGyroRoll" min="0.1" max="3.0" step="0.1" value="1.0" /></div>
+          <div class="mf-slider"><label>Deadzone Gyro: <b id="mfDeadzoneV">0.6°/s</b></label><input type="range" id="mfDeadzone" min="0" max="15" step="0.2" value="0.6" /></div>
+          <div class="mf-slider"><label>Smoothing (Filter Halus): <b id="mfSmoothV">25%</b></label><input type="range" id="mfSmooth" min="0" max="0.9" step="0.05" value="0.25" /></div>
+          <div class="mf-slider"><label>Sensitivitas Shake: <b id="mfAccelV">1.0x</b></label><input type="range" id="mfAccel" min="0.2" max="4.0" step="0.1" value="1.0" /></div>
+          <div class="mf-slider"><label>Mouse Aim (Mode PC WLAN): <b id="mfMouseV">1.0x</b></label><input type="range" id="mfMouse" min="0.2" max="4.0" step="0.1" value="1.0" /></div>
+
+          <div class="mf-checks">
+            <label class="st-chk"><input type="checkbox" id="mfSwapYR" /> Swap Yaw ↔ Roll (Setir Wii)</label>
+            <label class="st-chk"><input type="checkbox" id="mfInvP" /> Invert Pitch</label>
+            <label class="st-chk"><input type="checkbox" id="mfInvY" /> Invert Yaw</label>
+            <label class="st-chk"><input type="checkbox" id="mfInvR" /> Invert Roll</label>
+            <label class="st-chk"><input type="checkbox" id="mfInvStickY" /> Invert Stick Y</label>
+            <label class="st-chk"><input type="checkbox" id="mfAutoDrift" checked /> Auto-Drift Calibrate</label>
+            <label class="st-chk"><input type="checkbox" id="mfRumble" checked /> Getar / Rumble</label>
+            <label class="st-chk"><input type="checkbox" id="mfLockBtn" /> Tombol Lock</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BROWSER CACHE, SHARE CODE & LAPTOP VAULT -->
+      <section class="studio-pane" data-spane="share">
+        <div class="sh-card">
+          <h4>1. Simpan ke Cache Browser HP Ini (Tanpa Download File)</h4>
+          <p class="sh-desc">Layout &amp; settingan gyro disimpan di <code>localStorage</code> browser device ini saja, otomatis diingat saat scan QR lagi.</p>
+          <div class="sh-row">
+            <input type="text" id="shNameInput" class="st-input" placeholder="Nama preset (mis: Mario Kart 21:9 Pro)" />
+            <input type="text" id="shAuthorInput" class="st-input sm" placeholder="Nama/Device" />
+          </div>
+          <div class="sh-btns">
+            <button type="button" id="shSaveCacheBtn" class="st-btn primary">💾 Simpan ke Cache &amp; Pakai</button>
+            <button type="button" id="shSendHostBtn" class="st-btn ok">☁ Kirim ke Laptop Vault</button>
+            <button type="button" id="shUsePCBtn" class="st-btn">↩ Ikut Setting PC</button>
+          </div>
+        </div>
+
+        <div class="sh-card">
+          <h4>2. Preset Tersimpan di Cache Browser Device Ini</h4>
+          <div id="shCacheList" class="sh-list"></div>
+        </div>
+
+        <div class="sh-card">
+          <h4>3. Share Settingan via Kode / Link (Layout + Gyro)</h4>
+          <div class="sh-btns">
+            <button type="button" id="shGenCodeBtn" class="st-btn primary">Buat Kode Share</button>
+            <button type="button" id="shCopyCodeBtn" class="st-btn">Copy Kode</button>
+            <button type="button" id="shCopyLinkBtn" class="st-btn">Copy Link</button>
+            <button type="button" id="shImportCodeBtn" class="st-btn ok">Import Kode</button>
+          </div>
+          <textarea id="shCodeBox" class="st-textarea" rows="3" placeholder="Kode share DSU1:... akan muncul di sini, atau tempel kode dari device lain lalu tekan Import Kode"></textarea>
+        </div>
+
+        <div class="sh-card">
+          <h4>4. Shared Vault dari Laptop (Buatan Device Lain)</h4>
+          <div id="shVaultList" class="sh-list"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/controller.js?v=2.0.0"></script>
+</body>
+</html>
