@@ -171,11 +171,18 @@ impl Transport {
             }
             Transport::Tls(arc) => {
                 let mut g = arc.lock().map_err(|_| io::Error::other("poisoned"))?;
-                if g.closed {
+                let st = &mut *g;
+                if st.closed {
                     return Err(io::Error::new(ErrorKind::BrokenPipe, "closed"));
                 }
-                g.conn.writer().write_all(data)?;
-                g.flush_tls_out()
+                // rustls buffers at most ~64 KB internally before write() returns Ok(0).
+                // Flushing every 8 KB chunk guarantees large assets (e.g. 75 KB controller.js)
+                // stream completely over TLS without WriteZero errors.
+                for chunk in data.chunks(8192) {
+                    st.conn.writer().write_all(chunk)?;
+                    st.flush_tls_out()?;
+                }
+                Ok(())
             }
         }
     }
@@ -184,16 +191,17 @@ impl Transport {
         match self {
             Transport::Plain(arc) => {
                 if let Ok(g) = arc.lock() {
-                    let _ = g.shutdown(Shutdown::Both);
+                    let _ = g.shutdown(Shutdown::Write);
                 }
             }
             Transport::Tls(arc) => {
                 if let Ok(mut g) = arc.lock() {
-                    if !g.closed {
-                        g.closed = true;
-                        g.conn.send_close_notify();
-                        let _ = g.flush_tls_out();
-                        let _ = g.tcp.shutdown(Shutdown::Both);
+                    let st = &mut *g;
+                    if !st.closed {
+                        st.closed = true;
+                        st.conn.send_close_notify();
+                        let _ = st.flush_tls_out();
+                        let _ = st.tcp.shutdown(Shutdown::Write);
                     }
                 }
             }

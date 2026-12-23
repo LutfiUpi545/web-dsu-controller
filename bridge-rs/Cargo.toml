@@ -1,6 +1,6 @@
 [package]
 name = "dsu-web-bridge"
-version = "2.2.0"
+version = "2.2.1"
 edition = "2021"
 license = "MIT"
 description = "Ultra-light Rust Cemuhook DSU + PC WLAN Web Gamepad Bridge with Built-in HTTPS/WSS for Mobile Gyro"

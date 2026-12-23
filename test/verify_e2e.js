@@ -206,7 +206,7 @@ async function run() {
     const metaRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/meta`);
     assert.equal(metaRes.status, 200);
     const metaJson = JSON.parse(metaRes.body.toString('utf8'));
-    assert.equal(metaJson.meta.version, '2.2.0');
+    assert.equal(metaJson.meta.version, '2.2.1');
     assert.equal(metaJson.meta.httpsEnabled, true, 'Built-in Rust HTTPS must be enabled');
     assert.equal(metaJson.meta.httpsPort, HTTPS_PORT);
     assert.equal(metaJson.meta.preferredProto, 'https');
@@ -214,6 +214,16 @@ async function run() {
     const httpsHome = await httpGet(`https://127.0.0.1:${HTTPS_PORT}/`, true);
     assert.equal(httpsHome.status, 200);
     assert.ok(httpsHome.body.toString('utf8').includes('DSU Web Controller'));
+
+    // Regression test: controller.js is >64KB (rustls internal buffer limit), verify full download over HTTPS!
+    const expectedCtrlSize = fs.statSync(path.resolve(__dirname, '../public/controller.js')).size;
+    const httpsCtrl = await httpGet(`https://127.0.0.1:${HTTPS_PORT}/controller.js`, true);
+    assert.equal(httpsCtrl.status, 200);
+    assert.equal(httpsCtrl.body.length, expectedCtrlSize, 'Full 75KB controller.js must stream over HTTPS without truncation');
+
+    const httpsCss = await httpGet(`https://127.0.0.1:${HTTPS_PORT}/styles.css`, true);
+    assert.equal(httpsCss.status, 200);
+    assert.ok(httpsCss.body.length > 5000);
 
     const certRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/cert.crt`);
     assert.equal(certRes.status, 200);

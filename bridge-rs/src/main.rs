@@ -21,7 +21,7 @@ use profiles::{apply_button_map, apply_motion_profile, default_config_path, defa
 use tls::{build_self_signed_tls, Transport};
 use ws::{compute_accept_key, split_ws, WsSender};
 
-const APP_VERSION: &str = "2.2.0";
+const APP_VERSION: &str = "2.2.1";
 
 // Embedded web assets — single portable executable with zero external files!
 const ASSET_INDEX_HTML: &[u8] = include_bytes!("../../public/index.html");
