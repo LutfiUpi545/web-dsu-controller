@@ -121,26 +121,27 @@ impl Transport {
             Transport::Tls(arc) => loop {
                 {
                     let mut g = arc.lock().map_err(|_| io::Error::other("poisoned"))?;
-                    if g.closed {
+                    let st = &mut *g;
+                    if st.closed {
                         return Ok(0);
                     }
                     // 1. Drain any already-decrypted plaintext first
-                    match g.conn.reader().read(buf) {
+                    match st.conn.reader().read(buf) {
                         Ok(n) if n > 0 => return Ok(n),
                         Ok(_) => return Ok(0),
                         Err(e) if e.kind() == ErrorKind::WouldBlock => {}
                         Err(e) => return Err(e),
                     }
                     // 2. Pull more encrypted bytes from the socket
-                    let _ = g.flush_tls_out();
-                    match g.conn.read_tls(&mut g.tcp) {
+                    let _ = st.flush_tls_out();
+                    match st.conn.read_tls(&mut st.tcp) {
                         Ok(0) => return Ok(0),
                         Ok(_) => {
-                            let state = g.conn.process_new_packets()
+                            let state = st.conn.process_new_packets()
                                 .map_err(|e| io::Error::new(ErrorKind::InvalidData, format!("tls: {e}")))?;
-                            let _ = g.flush_tls_out();
+                            let _ = st.flush_tls_out();
                             if state.plaintext_bytes_to_read() > 0 {
-                                match g.conn.reader().read(buf) {
+                                match st.conn.reader().read(buf) {
                                     Ok(n) => return Ok(n),
                                     Err(e) if e.kind() == ErrorKind::WouldBlock => {}
                                     Err(e) => return Err(e),
