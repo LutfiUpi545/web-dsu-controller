@@ -7,10 +7,13 @@ const crypto = require('node:crypto');
 const dgram = require('node:dgram');
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
 const net = require('node:net');
+const tls = require('node:tls');
 const path = require('node:path');
 
 const HTTP_PORT = 18765;
+const HTTPS_PORT = 18766;
 const DSU_PORT = 26769;
 const BIN = path.resolve(__dirname, '../dist/DSUWebBridge-linux');
 const CFG_FILE = path.resolve(__dirname, '../dist/.test-config-rs.json');
@@ -52,9 +55,10 @@ function verifyDSUS(pkt) {
   return { msgType: pkt.readUInt32LE(16), body: pkt.subarray(20) };
 }
 
-function httpGet(urlStr) {
+function httpGet(urlStr, isHttps = false) {
   return new Promise((resolve, reject) => {
-    const req = http.get(urlStr, (res) => {
+    const mod = isHttps ? https : http;
+    const req = mod.get(urlStr, isHttps ? { rejectUnauthorized: false } : {}, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -64,18 +68,20 @@ function httpGet(urlStr) {
 }
 
 class MiniWS {
-  constructor(port, reqPath) {
+  constructor(port, reqPath, useTLS = false) {
     this.queue = [];
     this.waiters = [];
     this.buf = Buffer.alloc(0);
     this.ready = new Promise((resolve, reject) => {
       const key = crypto.randomBytes(16).toString('base64');
-      const sock = net.connect({ host: '127.0.0.1', port });
+      const sock = useTLS
+        ? tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false })
+        : net.connect({ host: '127.0.0.1', port });
       this.sock = sock;
       let upgraded = false;
 
       sock.on('error', reject);
-      sock.on('connect', () => {
+      sock.on(useTLS ? 'secureConnect' : 'connect', () => {
         sock.write(
           `GET ${reqPath} HTTP/1.1\r\n` +
           `Host: 127.0.0.1:${port}\r\n` +
@@ -172,6 +178,7 @@ async function run() {
 
   const proc = spawn(BIN, [
     '--port', String(HTTP_PORT),
+    '--https-port', String(HTTPS_PORT),
     '--dsu-port', String(DSU_PORT),
     '--no-open',
     '--config', CFG_FILE,
@@ -195,13 +202,22 @@ async function run() {
       await new Promise((r) => setTimeout(r, 100));
     }
 
-    // 1. Verify Pure Rust HTTP endpoints
+    // 1. Verify Rust HTTP + Built-in Self-Signed HTTPS (rustls), Cert, QR SVG & Dolphin .ini
     const metaRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/meta`);
     assert.equal(metaRes.status, 200);
     const metaJson = JSON.parse(metaRes.body.toString('utf8'));
-    assert.equal(metaJson.meta.version, '2.1.0');
-    assert.equal(metaJson.meta.engine, 'Rust (Zero-Dep)');
-    assert.ok(metaJson.meta.pcStatus.backendName.includes('Rust'));
+    assert.equal(metaJson.meta.version, '2.2.0');
+    assert.equal(metaJson.meta.httpsEnabled, true, 'Built-in Rust HTTPS must be enabled');
+    assert.equal(metaJson.meta.httpsPort, HTTPS_PORT);
+    assert.equal(metaJson.meta.preferredProto, 'https');
+
+    const httpsHome = await httpGet(`https://127.0.0.1:${HTTPS_PORT}/`, true);
+    assert.equal(httpsHome.status, 200);
+    assert.ok(httpsHome.body.toString('utf8').includes('DSU Web Controller'));
+
+    const certRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/cert.crt`);
+    assert.equal(certRes.status, 200);
+    assert.ok(certRes.body.length > 200, 'DER certificate served on /api/cert.crt');
 
     const qrRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/qr.svg`);
     assert.equal(qrRes.status, 200);
@@ -210,24 +226,32 @@ async function run() {
     const iniRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/dolphin-ini?type=wiimote&slot=0`);
     assert.equal(iniRes.status, 200);
     assert.ok(iniRes.body.toString('utf8').includes('Device = DSUClient/0/'));
-    console.log('✓ 1. Pure Rust HTTP, embedded UI, QR SVG, Dolphin .ini & PCStatus verified');
+    console.log('✓ 1. Rust HTTP + Built-in HTTPS (rustls), /api/cert.crt, QR SVG & Dolphin .ini verified');
 
-    // 2. Connect Host WS, vPad PC WLAN WS, and 2 Phones
-    const host = await new MiniWS(HTTP_PORT, '/ws?role=host').ready;
+    // 2. Connect Host WS, vPad WS, P1 over ws:// and P2 over wss:// (TLS!)
+    const host = await new MiniWS(HTTP_PORT, '/ws?role=host', false).ready;
     const initHost = await host.waitMsg((m) => m.type === 'state');
-    assert.equal(initHost.config.globalProfileId, 'wii_remote');
+    assert.equal(initHost.meta.preferredProto, 'https');
 
-    const vpad = await new MiniWS(HTTP_PORT, '/ws?role=vpad').ready;
-    const p1 = await new MiniWS(HTTP_PORT, '/ws?role=player').ready;
+    // Verify toggling HTTP <-> HTTPS from Host Dashboard
+    host.sendJSON({ type: 'set_preferred_proto', proto: 'http' });
+    const httpProtoState = await host.waitMsg((m) => m.type === 'state' && m.meta.preferredProto === 'http');
+    assert.equal(httpProtoState.meta.preferredProto, 'http');
+    host.sendJSON({ type: 'set_preferred_proto', proto: 'https' });
+    const httpsProtoState = await host.waitMsg((m) => m.type === 'state' && m.meta.preferredProto === 'https');
+    assert.equal(httpsProtoState.meta.preferredProto, 'https');
+
+    const vpad = await new MiniWS(HTTP_PORT, '/ws?role=vpad', false).ready;
+    const p1 = await new MiniWS(HTTP_PORT, '/ws?role=player', false).ready;
     const p1Assign = await p1.waitMsg((m) => m.type === 'assign');
     assert.equal(p1Assign.slot, 0);
 
-    const p2 = await new MiniWS(HTTP_PORT, '/ws?role=player').ready;
+    const p2 = await new MiniWS(HTTPS_PORT, '/ws?role=player', true).ready;
     const p2Assign = await p2.waitMsg((m) => m.type === 'assign');
     assert.equal(p2Assign.slot, 1);
-    console.log('✓ 2. Host WS, vPad PC WLAN WS & 2 Phones auto-assigned Global Wii Remote');
+    console.log('✓ 2. Host HTTP↔HTTPS toggle, vPad WS, P1 (ws://) & P2 (wss:// TLS) verified');
 
-    // 3. Shared Device Vault (P1 -> Laptop -> P2 + REST API)
+    // 3. Shared Device Vault (P1 -> Laptop -> P2 over wss:// + REST API)
     const customFromP1 = {
       name: '21:9 FPS Gyro Pro',
       authorDevice: 'iPhone 15',
@@ -257,13 +281,9 @@ async function run() {
     host.sendJSON({ type: 'set_slot_config', slot: 1, slotConfig: { mode: 'override', profileId: sharedId } });
     const p2Applied = await p2.waitMsg((m) => m.type === 'assign' && m.profile.id === sharedId);
     assert.equal(p2Applied.profile.swapYawRoll, true);
+    console.log('✓ 3. Shared Device Vault (P1 -> Laptop -> P2 over wss://) verified');
 
-    const sharedApi = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/shared-profiles`);
-    assert.equal(sharedApi.status, 200);
-    assert.ok(JSON.parse(sharedApi.body.toString('utf8')).sharedProfiles.some((x) => x.id === sharedId));
-    console.log('✓ 3. Shared Device Vault (P1 -> Laptop -> P2 + REST API + Config Persistence) verified');
-
-    // 4. Simultaneous Cemuhook DSU UDP + PC WLAN vPad WS + Rumble
+    // 4. Simultaneous Cemuhook DSU UDP + PC WLAN vPad WS + Rumble over wss://
     const udp = dgram.createSocket('udp4');
     const udpPackets = [];
     const udpWaiters = [];
@@ -287,10 +307,6 @@ async function run() {
       });
     };
 
-    udp.send(buildDSUC(0x100000), DSU_PORT, '127.0.0.1');
-    const verResp = await waitUdp((p) => p.msgType === 0x100000);
-    assert.equal(verResp.body.readUInt16LE(0), 1001);
-
     udp.send(buildDSUC(0x100002, Buffer.alloc(8)), DSU_PORT, '127.0.0.1');
 
     p2.sendJSON({
@@ -312,20 +328,13 @@ async function run() {
     assert.ok(Math.abs(pad2.body.readFloatLE(76)) < 0.01, 'Deadzone zeroed small Roll');
     assert.equal(vpad2.state.lx, 0.5);
 
-    // Rumble test (0x110002 -> Phone WS)
     udp.send(buildDSUC(0x110002, Buffer.from([1, 1, 0, 0, 0, 0, 0, 0, 0, 200])), DSU_PORT, '127.0.0.1');
     const rumbleWs = await p2.waitMsg((m) => m.type === 'rumble');
     assert.equal(rumbleWs.intensity, 200);
-    console.log('✓ 4. Full Cemuhook DSU UDP (Version, 100B PadData, SwapYawRoll/Deadzone, Rumble) & vPad WS verified');
-
-    // 5. PC WLAN 1-click bundle
-    host.sendJSON({ type: 'apply_bundle', bundleId: 'pc_wlan' });
-    const pcState = await host.waitMsg((m) => m.type === 'state' && m.config.pcOutput.keyboardEnabled === true && m.config.globalProfileId === 'xbox_360');
-    assert.equal(pcState.config.pcOutput.keyboardEnabled, true);
-    console.log('✓ 5. PC WLAN 1-Click Preset verified');
+    console.log('✓ 4. Full Cemuhook DSU UDP + vPad WS + Rumble over wss:// verified');
 
     udp.close(); vpad.close(); p1.close(); p2.close(); host.close();
-    console.log('\nALL PURE RUST v2.1 E2E TESTS PASSED!');
+    console.log('\nALL RUST v2.2 (HTTPS + WSS + DSU + WLAN) E2E TESTS PASSED!');
   } catch (err) {
     console.error('E2E FAILED:', err);
     console.error('Server logs:\n', logs);

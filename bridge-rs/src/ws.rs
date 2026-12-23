@@ -1,10 +1,9 @@
-use std::io::{self, Read, Write};
-use std::net::TcpStream;
-use std::sync::{Arc, Mutex};
+use std::io;
+
+use crate::tls::Transport;
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
-/// Minimal FIPS 180-4 SHA-1 for RFC 6455 Sec-WebSocket-Accept handshake.
 fn sha1(input: &[u8]) -> [u8; 20] {
     let mut h0: u32 = 0x67452301;
     let mut h1: u32 = 0xEFCDAB89;
@@ -94,7 +93,7 @@ pub fn compute_accept_key(client_key: &str) -> String {
 
 #[derive(Clone)]
 pub struct WsSender {
-    inner: Arc<Mutex<TcpStream>>,
+    transport: Transport,
 }
 
 impl WsSender {
@@ -103,62 +102,73 @@ impl WsSender {
     }
 
     pub fn send_frame(&self, opcode: u8, payload: &[u8]) -> io::Result<()> {
-        let mut guard = self.inner.lock().map_err(|_| io::Error::other("poisoned"))?;
         let len = payload.len();
+        let mut frame = Vec::with_capacity(10 + len);
         if len < 126 {
-            let hdr = [0x80 | opcode, len as u8];
-            guard.write_all(&hdr)?;
+            frame.push(0x80 | opcode);
+            frame.push(len as u8);
         } else if len < 65536 {
-            let mut hdr = [0u8; 4];
-            hdr[0] = 0x80 | opcode;
-            hdr[1] = 126;
-            hdr[2..4].copy_from_slice(&(len as u16).to_be_bytes());
-            guard.write_all(&hdr)?;
+            frame.push(0x80 | opcode);
+            frame.push(126);
+            frame.extend_from_slice(&(len as u16).to_be_bytes());
         } else {
-            let mut hdr = [0u8; 10];
-            hdr[0] = 0x80 | opcode;
-            hdr[1] = 127;
-            hdr[2..10].copy_from_slice(&(len as u64).to_be_bytes());
-            guard.write_all(&hdr)?;
+            frame.push(0x80 | opcode);
+            frame.push(127);
+            frame.extend_from_slice(&(len as u64).to_be_bytes());
         }
-        if !payload.is_empty() {
-            guard.write_all(payload)?;
-        }
-        guard.flush()
+        frame.extend_from_slice(payload);
+        self.transport.write_all_and_flush(&frame)
     }
 
     pub fn close(&self) {
         let _ = self.send_frame(0x08, &[]);
-        if let Ok(stream) = self.inner.lock() {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-        }
+        self.transport.close();
     }
 }
 
 pub struct WsReader {
-    stream: TcpStream,
+    transport: Transport,
     sender: WsSender,
+    prebuf: Vec<u8>,
+    prepos: usize,
 }
 
-pub fn split_ws(stream: TcpStream) -> io::Result<(WsReader, WsSender)> {
-    let _ = stream.set_nodelay(true);
-    let writer = stream.try_clone()?;
-    let sender = WsSender {
-        inner: Arc::new(Mutex::new(writer)),
-    };
+pub fn split_ws(transport: Transport, leftover: Vec<u8>) -> io::Result<(WsReader, WsSender)> {
+    let (r_tx, w_tx) = transport.split_for_ws()?;
+    let sender = WsSender { transport: w_tx };
     let reader = WsReader {
-        stream,
+        transport: r_tx,
         sender: sender.clone(),
+        prebuf: leftover,
+        prepos: 0,
     };
     Ok((reader, sender))
 }
 
 impl WsReader {
+    fn read_exact(&mut self, dst: &mut [u8]) -> io::Result<()> {
+        let mut off = 0;
+        if self.prepos < self.prebuf.len() {
+            let avail = (self.prebuf.len() - self.prepos).min(dst.len());
+            dst[..avail].copy_from_slice(&self.prebuf[self.prepos..self.prepos + avail]);
+            self.prepos += avail;
+            off += avail;
+            if self.prepos >= self.prebuf.len() {
+                self.prebuf.clear();
+                self.prepos = 0;
+            }
+        }
+        if off < dst.len() {
+            self.transport.read_exact_blocking(&mut dst[off..])?;
+        }
+        Ok(())
+    }
+
     pub fn read_text(&mut self) -> io::Result<Option<String>> {
         let mut frag: Vec<u8> = Vec::new();
         loop {
             let mut hdr = [0u8; 2];
-            match self.stream.read_exact(&mut hdr) {
+            match self.read_exact(&mut hdr) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
                 Err(e) => return Err(e),
@@ -170,11 +180,11 @@ impl WsReader {
 
             if len == 126 {
                 let mut ext = [0u8; 2];
-                self.stream.read_exact(&mut ext)?;
+                self.read_exact(&mut ext)?;
                 len = u16::from_be_bytes(ext) as u64;
             } else if len == 127 {
                 let mut ext = [0u8; 8];
-                self.stream.read_exact(&mut ext)?;
+                self.read_exact(&mut ext)?;
                 len = u64::from_be_bytes(ext);
                 if len > 1024 * 1024 {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "frame too large"));
@@ -183,12 +193,12 @@ impl WsReader {
 
             let mut mask = [0u8; 4];
             if masked {
-                self.stream.read_exact(&mut mask)?;
+                self.read_exact(&mut mask)?;
             }
 
             let mut payload = vec![0u8; len as usize];
             if len > 0 {
-                self.stream.read_exact(&mut payload)?;
+                self.read_exact(&mut payload)?;
             }
             if masked {
                 for (i, b) in payload.iter_mut().enumerate() {
@@ -197,11 +207,11 @@ impl WsReader {
             }
 
             match opcode {
-                0x08 => return Ok(None), // Close
+                0x08 => return Ok(None),
                 0x09 => {
-                    let _ = self.sender.send_frame(0x0a, &payload); // Pong
+                    let _ = self.sender.send_frame(0x0a, &payload);
                 }
-                0x0a => {} // Pong
+                0x0a => {}
                 0x01 | 0x02 => {
                     if fin {
                         return Ok(Some(String::from_utf8_lossy(&payload).into_owned()));

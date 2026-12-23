@@ -142,7 +142,7 @@ impl Default for PersistedConfig {
     fn default() -> Self {
         Self {
             global_profile_id: "wii_remote".to_string(),
-            preferred_proto: "http".to_string(),
+            preferred_proto: "https".to_string(),
             slot_configs: std::array::from_fn(|_| {
                 Json::obj(vec![
                     ("mode", Json::Str("global".to_string())),

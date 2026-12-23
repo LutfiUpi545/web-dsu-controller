@@ -4,11 +4,11 @@ mod json;
 mod pcinput;
 mod profiles;
 mod qr;
+mod tls;
 mod ws;
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -18,11 +18,12 @@ use dsu::{format_mac, now_millis, ControllerState, DsuServer, DSU_DEFAULT_PORT, 
 use json::Json;
 use pcinput::PcInputManager;
 use profiles::{apply_button_map, apply_motion_profile, default_config_path, default_pc_keymap, normalize_profile, PersistedConfig};
+use tls::{build_self_signed_tls, Transport};
 use ws::{compute_accept_key, split_ws, WsSender};
 
-const APP_VERSION: &str = "2.1.0";
+const APP_VERSION: &str = "2.2.0";
 
-// Embedded web assets — single ultra-light portable executable with zero external files!
+// Embedded web assets — single portable executable with zero external files!
 const ASSET_INDEX_HTML: &[u8] = include_bytes!("../../public/index.html");
 const ASSET_STYLES_CSS: &[u8] = include_bytes!("../../public/styles.css");
 const ASSET_STUDIO_CSS: &[u8] = include_bytes!("../../public/studio.css");
@@ -72,6 +73,9 @@ impl PlayerSession {
 
 struct AppState {
     http_port: u16,
+    https_port: u16,
+    https_enabled: bool,
+    cert_der: Vec<u8>,
     primary_ip: String,
     config_path: String,
     cfg: PersistedConfig,
@@ -89,20 +93,25 @@ struct SharedApp {
 
 impl AppState {
     fn build_meta_json(&self, dsu_port: u16) -> Json {
+        let proto = if self.https_enabled && self.cfg.preferred_proto == "https" {
+            "https"
+        } else {
+            "http"
+        };
         Json::obj(vec![
             ("port", Json::Num(self.http_port as f64)),
-            ("httpsPort", Json::Num(0.0)),
-            ("httpsEnabled", Json::Bool(false)),
+            ("httpsPort", Json::Num(self.https_port as f64)),
+            ("httpsEnabled", Json::Bool(self.https_enabled)),
             ("dsuPort", Json::Num(dsu_port as f64)),
             ("primaryIp", Json::Str(self.primary_ip.clone())),
             ("addresses", Json::Arr(vec![Json::obj(vec![
                 ("name", Json::Str("LAN".to_string())),
                 ("address", Json::Str(self.primary_ip.clone())),
             ])])),
-            ("preferredProto", Json::Str("http".to_string())),
+            ("preferredProto", Json::Str(proto.to_string())),
             ("maxSlots", Json::Num(DSU_MAX_SLOTS as f64)),
             ("version", Json::Str(APP_VERSION.to_string())),
-            ("engine", Json::Str("Rust (Zero-Dep)".to_string())),
+            ("engine", Json::Str("Rust (rustls)".to_string())),
             ("pcStatus", self.pc.status_json(self.vpads.len())),
         ])
     }
@@ -399,27 +408,48 @@ fn parse_query(qs: &str) -> HashMap<String, String> {
     map
 }
 
-fn write_http(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8], extra_hdr: &str) {
+fn write_http(tx: &Transport, status: &str, content_type: &str, body: &[u8], extra_hdr: &str) {
     let hdr = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n{extra_hdr}\r\n",
         body.len()
     );
-    let _ = stream.write_all(hdr.as_bytes());
-    let _ = stream.write_all(body);
-    let _ = stream.flush();
+    let mut resp = Vec::with_capacity(hdr.len() + body.len());
+    resp.extend_from_slice(hdr.as_bytes());
+    resp.extend_from_slice(body);
+    let _ = tx.write_all_and_flush(&resp);
+    tx.close();
 }
 
-fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
-    let mut reader = BufReader::new(match stream.try_clone() {
-        Ok(s) => s,
-        Err(_) => return,
-    });
-    let mut req_line = String::new();
-    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
-        return;
+fn read_http_head(tx: &Transport) -> Option<(String, Vec<u8>)> {
+    let mut raw = Vec::with_capacity(1024);
+    let mut tmp = [0u8; 2048];
+    loop {
+        if raw.len() > 32 * 1024 {
+            return None;
+        }
+        let n = tx.read_some(&mut tmp).ok()?;
+        if n == 0 {
+            return None;
+        }
+        raw.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&raw[..pos]).into_owned();
+            let leftover = raw[pos + 4..].to_vec();
+            return Some((head, leftover));
+        }
     }
+}
+
+fn handle_client(tx: Transport, app: Arc<SharedApp>) {
+    let Some((head_str, mut leftover)) = read_http_head(&tx) else {
+        tx.close();
+        return;
+    };
+    let mut lines = head_str.split("\r\n");
+    let req_line = lines.next().unwrap_or("");
     let parts: Vec<&str> = req_line.split_whitespace().collect();
     if parts.len() < 2 {
+        tx.close();
         return;
     }
     let method = parts[0];
@@ -431,33 +461,28 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
     let query = parse_query(qs);
 
     let mut headers: HashMap<String, String> = HashMap::new();
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 { break; }
-        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
-        if trimmed.is_empty() { break; }
-        if let Some((k, v)) = trimmed.split_once(':') {
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
         }
     }
 
-    // WebSocket Upgrade
+    // WebSocket Upgrade (works identically over both ws:// and wss://!)
     if path == "/ws" {
         let Some(ws_key) = headers.get("sec-websocket-key") else {
-            let mut s = stream;
-            write_http(&mut s, "400 Bad Request", "text/plain", b"Missing Sec-WebSocket-Key", "");
+            write_http(&tx, "400 Bad Request", "text/plain", b"Missing Sec-WebSocket-Key", "");
             return;
         };
         let accept = compute_accept_key(ws_key);
         let resp = format!(
             "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
         );
-        let mut s = stream;
-        if s.write_all(resp.as_bytes()).is_err() || s.flush().is_err() {
+        if tx.write_all_and_flush(resp.as_bytes()).is_err() {
+            tx.close();
             return;
         }
-        let Ok((ws_reader, ws_sender)) = split_ws(s) else { return; };
+        let is_tls = tx.is_tls();
+        let Ok((ws_reader, ws_sender)) = split_ws(tx, leftover) else { return; };
         let role = query.get("role").map(|s| s.as_str()).unwrap_or("player");
         let ua = headers.get("user-agent").cloned().unwrap_or_default();
         match role {
@@ -465,20 +490,22 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
             "vpad" => handle_vpad_ws(ws_reader, ws_sender, app),
             _ => {
                 let pref = query.get("slot").and_then(|v| v.parse::<usize>().ok());
-                handle_player_ws(ws_reader, ws_sender, pref, &ua, app);
+                handle_player_ws(ws_reader, ws_sender, pref, &ua, is_tls, app);
             }
         }
         return;
     }
 
-    // Read optional HTTP body
+    // Read optional HTTP request body
     let content_len = headers.get("content-length").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0).min(1024 * 1024);
-    let mut body = vec![0u8; content_len];
-    if content_len > 0 {
-        let _ = reader.read_exact(&mut body);
+    if content_len > leftover.len() {
+        let missing = content_len - leftover.len();
+        let start = leftover.len();
+        leftover.resize(content_len, 0);
+        let _ = tx.read_exact_blocking(&mut leftover[start..start + missing]);
     }
+    let body = &leftover[..content_len.min(leftover.len())];
 
-    let mut s = stream;
     match path {
         "/api/meta" => {
             let payload = {
@@ -491,7 +518,21 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
                     ("dsuStats", app.dsu.stats_json()),
                 ]).to_string_compact()
             };
-            write_http(&mut s, "200 OK", "application/json; charset=utf-8", payload.as_bytes(), "");
+            write_http(&tx, "200 OK", "application/json; charset=utf-8", payload.as_bytes(), "");
+        }
+        "/api/cert.crt" => {
+            let cert = app.state.lock().unwrap().cert_der.clone();
+            if cert.is_empty() {
+                write_http(&tx, "404 Not Found", "text/plain", b"HTTPS disabled", "");
+            } else {
+                write_http(
+                    &tx,
+                    "200 OK",
+                    "application/x-x509-ca-cert",
+                    &cert,
+                    "Content-Disposition: attachment; filename=\"DSUWebController-LAN.crt\"\r\n",
+                );
+            }
         }
         "/api/shared-profiles" => {
             match method {
@@ -500,10 +541,10 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
                         let g = app.state.lock().unwrap();
                         Json::obj(vec![("sharedProfiles", Json::Arr(g.cfg.shared_profiles.clone()))]).to_string_compact()
                     };
-                    write_http(&mut s, "200 OK", "application/json; charset=utf-8", payload.as_bytes(), "");
+                    write_http(&tx, "200 OK", "application/json; charset=utf-8", payload.as_bytes(), "");
                 }
                 "POST" => {
-                    let raw = String::from_utf8_lossy(&body);
+                    let raw = String::from_utf8_lossy(body);
                     match json::parse(&raw) {
                         Ok(prof) => {
                             let ua = headers.get("user-agent").cloned().unwrap_or_default();
@@ -512,9 +553,9 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
                                 g.save_shared_profile(prof, &infer_device_label(&ua), &app.dsu)
                             };
                             let resp = Json::obj(vec![("ok", Json::Bool(true)), ("profile", saved)]).to_string_compact();
-                            write_http(&mut s, "200 OK", "application/json; charset=utf-8", resp.as_bytes(), "");
+                            write_http(&tx, "200 OK", "application/json; charset=utf-8", resp.as_bytes(), "");
                         }
-                        Err(_) => write_http(&mut s, "400 Bad Request", "text/plain", b"Invalid JSON", ""),
+                        Err(_) => write_http(&tx, "400 Bad Request", "text/plain", b"Invalid JSON", ""),
                     }
                 }
                 "DELETE" => {
@@ -525,12 +566,12 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
                         g.broadcast_shared_vault_to_players();
                         let full = g.build_full_state_json(&app.dsu);
                         g.broadcast_hosts(&full);
-                        write_http(&mut s, "200 OK", "application/json; charset=utf-8", br#"{"ok":true}"#, "");
+                        write_http(&tx, "200 OK", "application/json; charset=utf-8", br#"{"ok":true}"#, "");
                     } else {
-                        write_http(&mut s, "400 Bad Request", "text/plain", b"Missing id", "");
+                        write_http(&tx, "400 Bad Request", "text/plain", b"Missing id", "");
                     }
                 }
-                _ => write_http(&mut s, "405 Method Not Allowed", "text/plain", b"Method not allowed", ""),
+                _ => write_http(&tx, "405 Method Not Allowed", "text/plain", b"Method not allowed", ""),
             }
         }
         "/api/qr.svg" => {
@@ -538,12 +579,16 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
                 Some(u) if !u.is_empty() => u.clone(),
                 _ => {
                     let g = app.state.lock().unwrap();
-                    format!("http://{}:{}/", g.primary_ip, g.http_port)
+                    if g.https_enabled && g.cfg.preferred_proto == "https" {
+                        format!("https://{}:{}/", g.primary_ip, g.https_port)
+                    } else {
+                        format!("http://{}:{}/", g.primary_ip, g.http_port)
+                    }
                 }
             };
             match qr::generate_qr_svg(&target) {
-                Ok(svg) => write_http(&mut s, "200 OK", "image/svg+xml; charset=utf-8", svg.as_bytes(), ""),
-                Err(e) => write_http(&mut s, "400 Bad Request", "text/plain", e.as_bytes(), ""),
+                Ok(svg) => write_http(&tx, "200 OK", "image/svg+xml; charset=utf-8", svg.as_bytes(), ""),
+                Err(e) => write_http(&tx, "400 Bad Request", "text/plain", e.as_bytes(), ""),
             }
         }
         "/api/dolphin-ini" => {
@@ -556,18 +601,18 @@ fn handle_client(stream: TcpStream, app: Arc<SharedApp>) {
             } else {
                 String::new()
             };
-            write_http(&mut s, "200 OK", "text/plain; charset=utf-8", content.as_bytes(), &extra);
+            write_http(&tx, "200 OK", "text/plain; charset=utf-8", content.as_bytes(), &extra);
         }
-        "/" | "/index.html" => write_http(&mut s, "200 OK", "text/html; charset=utf-8", ASSET_INDEX_HTML, ""),
-        "/host" | "/host.html" => write_http(&mut s, "200 OK", "text/html; charset=utf-8", ASSET_HOST_HTML, ""),
-        "/styles.css" => write_http(&mut s, "200 OK", "text/css; charset=utf-8", ASSET_STYLES_CSS, ""),
-        "/studio.css" => write_http(&mut s, "200 OK", "text/css; charset=utf-8", ASSET_STUDIO_CSS, ""),
-        "/controller.js" => write_http(&mut s, "200 OK", "application/javascript; charset=utf-8", ASSET_CONTROLLER_JS, ""),
-        "/host.css" => write_http(&mut s, "200 OK", "text/css; charset=utf-8", ASSET_HOST_CSS, ""),
-        "/host.js" => write_http(&mut s, "200 OK", "application/javascript; charset=utf-8", ASSET_HOST_JS, ""),
-        "/icon.svg" => write_http(&mut s, "200 OK", "image/svg+xml; charset=utf-8", ASSET_ICON_SVG, ""),
-        "/manifest.webmanifest" => write_http(&mut s, "200 OK", "application/manifest+json; charset=utf-8", ASSET_MANIFEST, ""),
-        _ => write_http(&mut s, "404 Not Found", "text/plain", b"Not Found", ""),
+        "/" | "/index.html" => write_http(&tx, "200 OK", "text/html; charset=utf-8", ASSET_INDEX_HTML, ""),
+        "/host" | "/host.html" => write_http(&tx, "200 OK", "text/html; charset=utf-8", ASSET_HOST_HTML, ""),
+        "/styles.css" => write_http(&tx, "200 OK", "text/css; charset=utf-8", ASSET_STYLES_CSS, ""),
+        "/studio.css" => write_http(&tx, "200 OK", "text/css; charset=utf-8", ASSET_STUDIO_CSS, ""),
+        "/controller.js" => write_http(&tx, "200 OK", "application/javascript; charset=utf-8", ASSET_CONTROLLER_JS, ""),
+        "/host.css" => write_http(&tx, "200 OK", "text/css; charset=utf-8", ASSET_HOST_CSS, ""),
+        "/host.js" => write_http(&tx, "200 OK", "application/javascript; charset=utf-8", ASSET_HOST_JS, ""),
+        "/icon.svg" => write_http(&tx, "200 OK", "image/svg+xml; charset=utf-8", ASSET_ICON_SVG, ""),
+        "/manifest.webmanifest" => write_http(&tx, "200 OK", "application/manifest+json; charset=utf-8", ASSET_MANIFEST, ""),
+        _ => write_http(&tx, "404 Not Found", "text/plain", b"Not Found", ""),
     }
 }
 
@@ -600,7 +645,7 @@ fn handle_vpad_ws(mut reader: ws::WsReader, sender: WsSender, app: Arc<SharedApp
     g.broadcast_hosts(&full);
 }
 
-fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usize>, ua: &str, app: Arc<SharedApp>) {
+fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usize>, ua: &str, is_tls: bool, app: Arc<SharedApp>) {
     let ws_id = {
         let mut g = app.state.lock().unwrap();
         let Some(slot) = g.find_free_slot(pref) else {
@@ -622,7 +667,7 @@ fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usi
             device_label: infer_device_label(ua),
             input_source: "touch".to_string(),
             local_custom: String::new(),
-            secure_ctx: false,
+            secure_ctx: is_tls,
             has_motion: false,
             gyro_active: false,
             battery_pct: 100,
@@ -744,6 +789,15 @@ fn handle_host_ws(mut reader: ws::WsReader, sender: WsSender, app: Arc<SharedApp
         let mut g = app.state.lock().unwrap();
 
         match typ.as_str() {
+            "set_preferred_proto" => {
+                let p = cmd.str_or("proto", "");
+                if p == "http" || p == "https" {
+                    g.cfg.preferred_proto = p;
+                    g.cfg.save(&g.config_path);
+                    let full = g.build_full_state_json(&app.dsu);
+                    g.broadcast_hosts(&full);
+                }
+            }
             "set_global_profile" => {
                 let pid = cmd.str_or("profileId", "");
                 if !pid.is_empty() {
@@ -995,8 +1049,10 @@ fn handle_host_ws(mut reader: ws::WsReader, sender: WsSender, app: Arc<SharedApp
 
 fn main() {
     let mut http_port: u16 = 8765;
+    let mut https_port: u16 = 8766;
     let mut dsu_port: u16 = DSU_DEFAULT_PORT;
     let mut no_open = false;
+    let mut no_https = false;
     let mut cfg_path = String::new();
 
     let args: Vec<String> = std::env::args().collect();
@@ -1004,9 +1060,11 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--port" if i + 1 < args.len() => { http_port = args[i + 1].parse().unwrap_or(8765); i += 1; }
+            "--https-port" if i + 1 < args.len() => { https_port = args[i + 1].parse().unwrap_or(8766); i += 1; }
             "--dsu-port" if i + 1 < args.len() => { dsu_port = args[i + 1].parse().unwrap_or(DSU_DEFAULT_PORT); i += 1; }
             "--config" if i + 1 < args.len() => { cfg_path = args[i + 1].clone(); i += 1; }
             "--no-open" => no_open = true,
+            "--no-https" => no_https = true,
             _ => {}
         }
         i += 1;
@@ -1019,6 +1077,27 @@ fn main() {
     let bound_http = listener.local_addr().unwrap().port();
     let primary_ip = detect_primary_lan_ip();
     let cfg = PersistedConfig::load(&cfg_path);
+
+    let mut tls_cfg_opt = None;
+    let mut cert_der = Vec::new();
+    let mut bound_https = 0u16;
+    let mut https_listener_opt = None;
+
+    if !no_https {
+        match build_self_signed_tls(&primary_ip) {
+            Ok(bundle) => match TcpListener::bind(("0.0.0.0", https_port)) {
+                Ok(ln) => {
+                    bound_https = ln.local_addr().unwrap().port();
+                    cert_der = bundle.cert_der;
+                    tls_cfg_opt = Some(bundle.config);
+                    https_listener_opt = Some(ln);
+                }
+                Err(e) => eprintln!("[WARN] Failed to bind HTTPS port {https_port}: {e} (running HTTP only)"),
+            },
+            Err(e) => eprintln!("[WARN] Failed to initialize self-signed TLS: {e} (running HTTP only)"),
+        }
+    }
+    let https_enabled = https_listener_opt.is_some();
 
     let rumble_holder: Arc<Mutex<Option<Arc<SharedApp>>>> = Arc::new(Mutex::new(None));
     let rumble_ref = Arc::clone(&rumble_holder);
@@ -1043,6 +1122,9 @@ fn main() {
     let app = Arc::new(SharedApp {
         state: Mutex::new(AppState {
             http_port: bound_http,
+            https_port: bound_https,
+            https_enabled,
+            cert_der,
             primary_ip: primary_ip.clone(),
             config_path: cfg_path.clone(),
             cfg,
@@ -1055,6 +1137,22 @@ fn main() {
         dsu,
     });
     *rumble_holder.lock().unwrap() = Some(Arc::clone(&app));
+
+    // HTTPS / WSS Accept Thread (rustls self-signed TLS for Mobile Gyro & Motion!)
+    if let (Some(https_ln), Some(tls_cfg)) = (https_listener_opt, tls_cfg_opt) {
+        let app_tls = Arc::clone(&app);
+        thread::spawn(move || {
+            for stream in https_ln.incoming().flatten() {
+                let cfg_c = Arc::clone(&tls_cfg);
+                let app_c = Arc::clone(&app_tls);
+                thread::spawn(move || {
+                    if let Ok(tx) = Transport::from_tls(stream, cfg_c) {
+                        handle_client(tx, app_c);
+                    }
+                });
+            }
+        });
+    }
 
     // Periodic DSU & PC status heartbeat to PC Host Dashboard
     {
@@ -1075,13 +1173,16 @@ fn main() {
 
     let host_url = format!("http://127.0.0.1:{bound_http}/host");
     println!("============================================================");
-    println!("  DSU & WLAN Web Controller v{APP_VERSION} (Pure Rust Zero-Dep)");
+    println!("  DSU & WLAN Web Controller v{APP_VERSION} (Rust + Built-in HTTPS)");
     println!("============================================================");
     println!("  PC Host Dashboard : {host_url}");
     println!("  DSU UDP Server    : 127.0.0.1:{} (Dolphin / Cemu / Yuzu / Ryujinx)", app.dsu.port());
     println!("  PC Input Backend  : {pc_name}");
     println!("  vPad WS Bridge    : ws://127.0.0.1:{bound_http}/ws?role=vpad");
-    println!("  Phone LAN URL     : http://{primary_ip}:{bound_http}/");
+    println!("  Phone HTTP URL    : http://{primary_ip}:{bound_http}/");
+    if https_enabled {
+        println!("  Phone HTTPS URL   : https://{primary_ip}:{bound_https}/  (Full Gyro + Motion!)");
+    }
     println!("  Config File       : {cfg_path}");
     println!("============================================================");
 
@@ -1095,6 +1196,6 @@ fn main() {
 
     for stream in listener.incoming().flatten() {
         let app_c = Arc::clone(&app);
-        thread::spawn(move || handle_client(stream, app_c));
+        thread::spawn(move || handle_client(Transport::from_plain(stream), app_c));
     }
 }

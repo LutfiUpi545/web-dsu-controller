@@ -1,15 +1,17 @@
 [package]
 name = "dsu-web-bridge"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 license = "MIT"
-description = "Ultra-light zero-dependency Rust Cemuhook DSU + PC WLAN Web Gamepad Bridge"
+description = "Ultra-light Rust Cemuhook DSU + PC WLAN Web Gamepad Bridge with Built-in HTTPS/WSS for Mobile Gyro"
 
 [[bin]]
 name = "DSUWebBridge"
 path = "src/main.rs"
 
 [dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
 
 [profile.release]
 opt-level = "z"
