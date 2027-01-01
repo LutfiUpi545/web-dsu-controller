@@ -1,9 +1,9 @@
 [package]
 name = "dsu-web-bridge"
-version = "2.3.1"
+version = "2.3.2"
 edition = "2021"
 license = "MIT"
-description = "Ultra-light Rust Cemuhook DSU + PC WLAN Web Gamepad Bridge with Built-in HTTPS/WSS & Native Windows ViGEmBus"
+description = "Ultra-light Rust Cemuhook DSU + PC WLAN Web Gamepad Bridge with Built-in HTTPS/WSS & Native Windows ViGEmBus + Rumble"
 
 [[bin]]
 name = "DSUWebBridge"
@@ -14,7 +14,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
 
 [target.'cfg(windows)'.dependencies]
-vigem-client = "0.1"
+vigem-client = { version = "0.1", features = ["unstable_xtarget_notification"] }
 
 [profile.release]
 opt-level = "z"

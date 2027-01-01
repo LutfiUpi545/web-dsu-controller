@@ -1245,23 +1245,33 @@ fn main() {
     let https_enabled = https_listener_opt.is_some();
 
     let rumble_holder: Arc<Mutex<Option<Arc<SharedApp>>>> = Arc::new(Mutex::new(None));
-    let rumble_ref = Arc::clone(&rumble_holder);
+    let send_rumble = {
+        let holder = Arc::clone(&rumble_holder);
+        Arc::new(move |slot: usize, motor: u8, intensity: u8| {
+            let Some(app) = holder.lock().unwrap().as_ref().cloned() else { return; };
+            let g = app.state.lock().unwrap();
+            let Some(p) = g.players.get(&slot) else { return; };
+            if p.muted { return; }
+            let (prof, _) = g.cfg.resolve_slot(slot);
+            if !prof.bool_or("rumbleEnabled", true) { return; }
+            let msg = Json::obj(vec![
+                ("type", Json::Str("rumble".into())),
+                ("motor", Json::Num(motor as f64)),
+                ("intensity", Json::Num(intensity as f64)),
+            ]).to_string_compact();
+            let _ = p.ws.send_text(&msg);
+        })
+    };
+    let dsu_rumble = Arc::clone(&send_rumble);
     let dsu = DsuServer::start(dsu_port, move |slot, motor, intensity| {
-        let Some(app) = rumble_ref.lock().unwrap().as_ref().cloned() else { return; };
-        let g = app.state.lock().unwrap();
-        let Some(p) = g.players.get(&slot) else { return; };
-        if p.muted { return; }
-        let (prof, _) = g.cfg.resolve_slot(slot);
-        if !prof.bool_or("rumbleEnabled", true) { return; }
-        let msg = Json::obj(vec![
-            ("type", Json::Str("rumble".into())),
-            ("motor", Json::Num(motor as f64)),
-            ("intensity", Json::Num(intensity as f64)),
-        ]).to_string_compact();
-        let _ = p.ws.send_text(&msg);
+        dsu_rumble(slot, motor, intensity);
     }).expect("Failed to bind Cemuhook DSU UDP port");
 
-    let pc = PcInputManager::new();
+    let pc_rumble = Arc::clone(&send_rumble);
+    let pc = PcInputManager::new(Some(Arc::new(move |slot, large_motor, small_motor| {
+        let intensity = large_motor.max(small_motor);
+        pc_rumble(slot, 0, intensity);
+    })));
     let pc_name = pc.status_json(0).str_or("backendName", "Rust");
 
     let app = Arc::new(SharedApp {

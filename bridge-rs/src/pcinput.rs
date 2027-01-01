@@ -3,6 +3,8 @@ use std::collections::{HashMap, HashSet};
 use crate::dsu::{ControllerState, DSU_MAX_SLOTS};
 use crate::json::Json;
 
+pub type RumbleCallback = std::sync::Arc<dyn Fn(usize, u8, u8) + Send + Sync>;
+
 pub struct PcInputManager {
     backend: PlatformBackend,
     active_keys: [HashSet<String>; DSU_MAX_SLOTS],
@@ -13,9 +15,9 @@ pub struct PcInputManager {
 }
 
 impl PcInputManager {
-    pub fn new() -> Self {
+    pub fn new(rumble_cb: Option<RumbleCallback>) -> Self {
         Self {
-            backend: PlatformBackend::new(),
+            backend: PlatformBackend::new(rumble_cb),
             active_keys: std::array::from_fn(|_| HashSet::new()),
             global_keys: HashMap::new(),
             global_btns: HashMap::new(),
@@ -220,6 +222,7 @@ struct PlatformBackend {
     vigem: Option<std::sync::Arc<vigem_client::Client>>,
     pads: [Option<vigem_client::Xbox360Wired<std::sync::Arc<vigem_client::Client>>>; DSU_MAX_SLOTS],
     last_vigem_try: std::time::Instant,
+    rumble_cb: Option<RumbleCallback>,
 }
 
 #[cfg(target_os = "windows")]
@@ -257,13 +260,14 @@ extern "system" {
 
 #[cfg(target_os = "windows")]
 impl PlatformBackend {
-    fn new() -> Self {
+    fn new(rumble_cb: Option<RumbleCallback>) -> Self {
         let vigem = vigem_client::Client::connect().ok().map(std::sync::Arc::new);
         Self {
             held_vk: HashMap::new(),
             vigem,
             pads: std::array::from_fn(|_| None),
             last_vigem_try: std::time::Instant::now(),
+            rumble_cb,
         }
     }
     fn name(&self) -> &'static str {
@@ -278,7 +282,7 @@ impl PlatformBackend {
     fn vpad_ready(&self) -> bool { self.vigem.is_some() }
     fn status_message(&self) -> String {
         if self.vigem.is_some() {
-            "ViGEmBus Native aktif! Setiap HP otomatis muncul sebagai Xbox 360 Controller di Eden / Yuzu / Ryujinx / Steam / Game PC (hingga 4 slot, tanpa Python).".to_string()
+            "ViGEmBus Native + Rumble aktif! Setiap HP otomatis muncul sebagai Xbox 360 Controller di Eden / Yuzu / Ryujinx / Steam / Game PC (hingga 4 slot, getar diteruskan ke HP).".to_string()
         } else {
             "Driver ViGEmBus belum terpasang di Windows. Pasang driver resmi ViGEmBus sekali saja agar HP otomatis terdeteksi sebagai Xbox 360 Controller di Eden / Yuzu / Steam.".to_string()
         }
@@ -336,6 +340,21 @@ impl PlatformBackend {
         if self.pads[slot].is_none() {
             let mut pad = vigem_client::Xbox360Wired::new(client, vigem_client::TargetId::XBOX360_WIRED);
             if pad.plugin().is_ok() && pad.wait_ready().is_ok() {
+                if let Some(cb) = self.rumble_cb.clone() {
+                    if let Ok(req) = pad.request_notification() {
+                        let mut prev: (u8, u8) = (0, 0);
+                        let mut last_tx = std::time::Instant::now() - std::time::Duration::from_secs(1);
+                        let _ = req.spawn_thread(move |_, data| {
+                            let cur = (data.large_motor, data.small_motor);
+                            let now = std::time::Instant::now();
+                            if cur != prev || (cur != (0, 0) && now.duration_since(last_tx) >= std::time::Duration::from_millis(60)) {
+                                prev = cur;
+                                last_tx = now;
+                                cb(slot, cur.0, cur.1);
+                            }
+                        });
+                    }
+                }
                 self.pads[slot] = Some(pad);
             } else {
                 return;
@@ -440,7 +459,7 @@ struct UinputUserDev {
 
 #[cfg(target_os = "linux")]
 impl PlatformBackend {
-    fn new() -> Self {
+    fn new(_rumble_cb: Option<RumbleCallback>) -> Self {
         let ok = std::fs::OpenOptions::new().write(true).open("/dev/uinput").is_ok();
         let msg = if ok {
             "Linux /dev/uinput Virtual Gamepad aktif (native hingga 4 controller PC!)".to_string()
@@ -530,7 +549,7 @@ struct PlatformBackend;
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 impl PlatformBackend {
-    fn new() -> Self { Self }
+    fn new(_rumble_cb: Option<RumbleCallback>) -> Self { Self }
     fn name(&self) -> &'static str { "WebSocket vPad Only (Rust)" }
     fn keyboard_ready(&self) -> bool { false }
     fn mouse_ready(&self) -> bool { false }
