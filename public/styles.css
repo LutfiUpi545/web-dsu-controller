@@ -211,7 +211,7 @@ html, body {
 .cbtn.clr-mint { background: #0f766e; border-color: #0f766e; color: #fff; }
 
 /* Signature 4-petal D-Pad */
-.dpad-wrap { position: relative; width: var(--dpad-size, 128px); height: var(--dpad-size, 128px); touch-action: none; flex-shrink: 0; }
+.dpad-wrap { position: relative; width: var(--dpad-size, 128px); height: var(--dpad-size, 128px); aspect-ratio: 1 / 1; touch-action: none; flex-shrink: 0; }
 .dpad-petal {
   position: absolute;
   background: var(--surface);
@@ -236,6 +236,7 @@ html, body {
   position: relative;
   width: var(--stick-size, 114px);
   height: var(--stick-size, 114px);
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   background: var(--accent-bg);
   border: 2.5px solid var(--accent-ring);
@@ -263,8 +264,8 @@ html, body {
 }
 
 /* Diamond ABXY cluster */
-.diamond { position: relative; width: var(--diamond-size, 134px); height: var(--diamond-size, 134px); flex-shrink: 0; }
-.diamond .cbtn { position: absolute; width: 38%; height: 38%; font-size: clamp(0.85rem, 2.7dvh, 1.18rem); }
+.diamond { position: relative; width: var(--diamond-size, 134px); height: var(--diamond-size, 134px); aspect-ratio: 1 / 1; flex-shrink: 0; }
+.diamond .cbtn { position: absolute; width: 38%; height: 38%; aspect-ratio: 1 / 1; font-size: clamp(0.85rem, 2.7dvh, 1.18rem); }
 .diamond .d-top    { top: 0; left: 31%; }
 .diamond .d-bottom { bottom: 0; left: 31%; }
 .diamond .d-left   { left: 0; top: 31%; }
@@ -433,9 +434,48 @@ html, body {
 .sideways-12 { width: clamp(66px, 18dvh, 88px); height: clamp(66px, 18dvh, 88px); font-size: 1.45rem; }
 .sideways-pair { display: flex; gap: clamp(14px, 3vw, 28px); align-items: center; }
 
-/* Custom Drag-and-Drop Renderer */
-.custom-canvas { position: relative; width: 100%; height: 100%; touch-action: none; }
-.custom-item { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; touch-action: none; }
-.custom-item > * { width: 100% !important; height: 100% !important; min-width: 0 !important; }
-.custom-item .dpad-wrap { --dpad-size: 100%; }
-.custom-item .stick-zone { --stick-size: 100%; }
+/* Custom Drag-and-Drop Renderer (anti-stretch in Fullscreen on 20:9 / 21:9 phones) */
+.custom-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  margin: auto;
+  touch-action: none;
+}
+.custom-canvas.orient-portrait {
+  max-width: 430px;
+  max-height: 720px;
+}
+.custom-canvas.orient-landscape {
+  max-width: min(940px, 100%);
+  max-height: 450px;
+}
+.custom-item {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  container-type: size;
+}
+.custom-item > * {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+}
+.custom-item > .cbtn:not(.pill):not(.shoulder),
+.custom-item > .stick-zone,
+.custom-item > .dpad-wrap {
+  width: 100cqmin !important;
+  height: 100cqmin !important;
+  aspect-ratio: 1 / 1;
+  --dpad-size: 100cqmin;
+  --stick-size: 100cqmin;
+}
+.custom-item > .cbtn.mini {
+  font-size: clamp(0.85rem, 42cqmin, 1.2rem);
+}
+.custom-item > .cbtn:not(.pill):not(.shoulder):not(.mini) {
+  font-size: clamp(0.85rem, 36cqmin, 1.4rem);
+}

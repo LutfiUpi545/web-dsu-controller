@@ -1265,7 +1265,8 @@
   // ====== LAYOUT RENDERER ======
   function renderCustomLayout(def) {
     const canvas = document.createElement('div');
-    canvas.className = 'custom-canvas';
+    const isPort = (def.orientation || currentProfile.orientation) === 'portrait';
+    canvas.className = `custom-canvas ${isPort ? 'orient-portrait' : 'orient-landscape'}`;
     for (const item of def.items || []) {
       const box = document.createElement('div');
       box.className = 'custom-item';
