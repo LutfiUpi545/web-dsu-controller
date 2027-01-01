@@ -678,16 +678,16 @@
 
   function sendStateNow(src) {
     if (src) lastInputSource = src;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!isTransportReady()) return;
     lastSendAt = performance.now();
     dirty = false;
-    ws.send(JSON.stringify({
+    sendWire({
       type: 'input',
       src: lastInputSource,
       gyroActive,
       batteryPct,
       state: buildStatePayload(),
-    }));
+    });
   }
 
   function updateMotionMonitorUI() {
@@ -710,8 +710,9 @@
     pollPhysicalGamepads();
     updateMotionMonitorUI();
     const now = performance.now();
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      if (shakeActive || (dirty && now - lastSendAt >= 16)) {
+    if (isTransportReady()) {
+      const minInterval = useSseFallback ? 22 : 16;
+      if (shakeActive || (dirty && now - lastSendAt >= minInterval)) {
         sendStateNow(lastInputSource);
       }
     }
@@ -1659,8 +1660,8 @@
 
   $('shSendHostBtn').addEventListener('click', () => {
     const prof = collectDraftProfile();
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'share_to_host', profile: prof }));
+    if (isTransportReady()) {
+      sendWire({ type: 'share_to_host', profile: prof });
       showToast('Mengirim ke Laptop Vault...', 1500);
     } else {
       showToast('Belum terhubung ke laptop.', 2200);
@@ -1686,7 +1687,7 @@
     const code = shCodeBox.value || encodeShareCode(collectDraftProfile());
     shCodeBox.value = code;
     const link = `${window.location.origin}${window.location.pathname}#cfg=${encodeURIComponent(code)}`;
-    try { await navigator.clipboard.writeText(link); showToast('Link share di-copy!', 1800); } catch { shCodeBox.value = link; }
+    try { await navigator.clipboard.writeText(link); showToast('Link share di-copy!', 1600); } catch { shCodeBox.value = link; }
   });
   $('shImportCodeBtn').addEventListener('click', () => {
     try {
@@ -1707,69 +1708,194 @@
     return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  // ====== WEBSOCKET CLIENT ======
+  // ====== UNIFIED TRANSPORT: WebSocket (ws/wss) + Automatic HTTPS SSE/Fetch Fallback ======
+  let sse = null;
+  let sseSid = '';
+  let useSseFallback = false;
+  let postInFlight = false;
+  let pendingInputObj = null;
+
+  function isTransportReady() {
+    return Boolean((ws && ws.readyState === WebSocket.OPEN) || (sse && sseSid));
+  }
+
+  function flushPendingPost() {
+    if (postInFlight || !pendingInputObj || !sseSid) return;
+    const next = pendingInputObj;
+    pendingInputObj = null;
+    sendViaPost(next);
+  }
+
+  function sendViaPost(obj) {
+    if (!sseSid) return;
+    const isInput = obj && obj.type === 'input';
+    if (isInput) {
+      if (postInFlight) {
+        pendingInputObj = obj;
+        return;
+      }
+      postInFlight = true;
+    }
+    fetch(`/api/p/msg?sid=${encodeURIComponent(sseSid)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(obj),
+      cache: 'no-store',
+    }).then((res) => {
+      if (res.status === 404 && sse) {
+        try { sse.close(); } catch {}
+        sse = null; sseSid = '';
+        setTimeout(connect, 800);
+      }
+    }).catch(() => {}).finally(() => {
+      if (isInput) {
+        postInFlight = false;
+        flushPendingPost();
+      }
+    });
+  }
+
+  function sendWire(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(obj));
+    } else if (sse && sseSid) {
+      sendViaPost(obj);
+    }
+  }
+
   function sendHello() {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
+    if (!isTransportReady()) return;
+    sendWire({
       type: 'hello',
       secure: window.isSecureContext,
       hasMotion: typeof DeviceMotionEvent !== 'undefined',
       gyroActive,
       batteryPct,
       localCustom: localOverride ? localOverride.name : '',
-    }));
+    });
   }
 
   function notifyHostLocalMode() {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'local_mode', localCustom: localOverride ? localOverride.name : '' }));
+    if (!isTransportReady()) return;
+    sendWire({ type: 'local_mode', localCustom: localOverride ? localOverride.name : '' });
+  }
+
+  function handleServerMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'assign') {
+      if (msg.sid) sseSid = msg.sid;
+      assignedSlot = msg.slot;
+      hostProfileMode = msg.profileMode || 'global';
+      isMuted = Boolean(msg.muted);
+      hostProfile = normalizeProfile(msg.profile || hostProfile);
+      if (Array.isArray(msg.sharedProfiles)) {
+        sharedVault = msg.sharedProfiles;
+        renderVaultList();
+      }
+      recomputeEffectiveProfile();
+      sendHello();
+      sendStateNow(lastInputSource);
+    } else if (msg.type === 'shared_vault') {
+      sharedVault = msg.sharedProfiles || [];
+      renderVaultList();
+    } else if (msg.type === 'share_ack') {
+      showToast(`Tersimpan di Laptop Vault sebagai "${msg.profile?.name || 'Shared'}"!`, 2600);
+    } else if (msg.type === 'recenter') {
+      recenterGyro();
+      showToast('Gyro di-recenter oleh PC Host', 1600);
+    } else if (msg.type === 'rumble') {
+      if (currentProfile.rumbleEnabled && navigator.vibrate) {
+        const intensity = Number(msg.intensity || 0);
+        if (intensity <= 5) navigator.vibrate(0);
+        else navigator.vibrate(Number(msg.durationMs || Math.max(40, Math.round((intensity / 255) * 180))));
+      }
+    } else if (msg.type === 'kicked' || msg.type === 'error') {
+      connDot.className = 'conn-dot err';
+      showToast(msg.message || 'Koneksi terputus.', 0);
+    }
+  }
+
+  function connectSSE() {
+    if (sse) { try { sse.close(); } catch {} sse = null; }
+    sseSid = '';
+    const params = new URLSearchParams(window.location.search);
+    const slotParam = params.get('slot');
+    const qs = slotParam !== null ? `?slot=${encodeURIComponent(slotParam)}` : '';
+    const es = new EventSource(`/api/p/events${qs}`);
+    sse = es;
+
+    es.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      handleServerMessage(msg);
+    };
+    es.onerror = () => {
+      if (sse !== es) return;
+      if (es.readyState === EventSource.CLOSED) {
+        sse = null; sseSid = '';
+        connDot.className = 'conn-dot';
+        hudSlot.textContent = 'Reconnecting...';
+        setTimeout(connectSSE, 1500);
+      }
+    };
   }
 
   function connect() {
+    if (useSseFallback) {
+      connectSSE();
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
     const slotParam = params.get('slot');
     const qs = slotParam !== null ? `&slot=${encodeURIComponent(slotParam)}` : '';
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const sock = new WebSocket(`${proto}//${window.location.host}/ws?role=player${qs}`);
+    let sock;
+    try {
+      sock = new WebSocket(`${proto}//${window.location.host}/ws?role=player${qs}`);
+    } catch {
+      useSseFallback = true;
+      connectSSE();
+      return;
+    }
     ws = sock;
+    let opened = false;
+    let switched = false;
 
-    sock.addEventListener('open', () => { sendHello(); });
+    const fallbackToSse = () => {
+      if (opened || switched) return;
+      switched = true;
+      useSseFallback = true;
+      if (ws === sock) ws = null;
+      try { sock.close(); } catch {}
+      connectSSE();
+    };
+
+    // If self-signed wss:// is silently blocked/stalled by iOS Safari or Android browser,
+    // switch automatically to HTTPS SSE+Fetch on the already-trusted page origin!
+    const openTimer = setTimeout(fallbackToSse, 1800);
+
+    sock.addEventListener('open', () => {
+      opened = true;
+      clearTimeout(openTimer);
+      sendHello();
+    });
     sock.addEventListener('message', (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
-
-      if (msg.type === 'assign') {
-        assignedSlot = msg.slot;
-        hostProfileMode = msg.profileMode || 'global';
-        isMuted = Boolean(msg.muted);
-        hostProfile = normalizeProfile(msg.profile || hostProfile);
-        if (Array.isArray(msg.sharedProfiles)) {
-          sharedVault = msg.sharedProfiles;
-          renderVaultList();
-        }
-        recomputeEffectiveProfile();
-        sendStateNow(lastInputSource);
-      } else if (msg.type === 'shared_vault') {
-        sharedVault = msg.sharedProfiles || [];
-        renderVaultList();
-      } else if (msg.type === 'share_ack') {
-        showToast(`Tersimpan di Laptop Vault sebagai "${msg.profile?.name || 'Shared'}"!`, 2600);
-      } else if (msg.type === 'recenter') {
-        recenterGyro();
-        showToast('Gyro di-recenter oleh PC Host', 1600);
-      } else if (msg.type === 'rumble') {
-        if (currentProfile.rumbleEnabled && navigator.vibrate) {
-          const intensity = Number(msg.intensity || 0);
-          if (intensity <= 5) navigator.vibrate(0);
-          else navigator.vibrate(Number(msg.durationMs || Math.max(40, Math.round((intensity / 255) * 180))));
-        }
-      } else if (msg.type === 'kicked' || msg.type === 'error') {
-        connDot.className = 'conn-dot err';
-        showToast(msg.message || 'Koneksi terputus.', 0);
+      handleServerMessage(msg);
+    });
+    sock.addEventListener('error', () => {
+      if (!opened) {
+        clearTimeout(openTimer);
+        fallbackToSse();
       }
     });
-
     sock.addEventListener('close', () => {
+      clearTimeout(openTimer);
+      if (!opened) {
+        fallbackToSse();
+        return;
+      }
       if (ws === sock) ws = null;
       connDot.className = 'conn-dot';
       hudSlot.textContent = 'Reconnecting...';

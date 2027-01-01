@@ -206,7 +206,7 @@ async function run() {
     const metaRes = await httpGet(`http://127.0.0.1:${HTTP_PORT}/api/meta`);
     assert.equal(metaRes.status, 200);
     const metaJson = JSON.parse(metaRes.body.toString('utf8'));
-    assert.equal(metaJson.meta.version, '2.2.1');
+    assert.equal(metaJson.meta.version, '2.2.2');
     assert.equal(metaJson.meta.httpsEnabled, true, 'Built-in Rust HTTPS must be enabled');
     assert.equal(metaJson.meta.httpsPort, HTTPS_PORT);
     assert.equal(metaJson.meta.preferredProto, 'https');
@@ -343,8 +343,55 @@ async function run() {
     assert.equal(rumbleWs.intensity, 200);
     console.log('✓ 4. Full Cemuhook DSU UDP + vPad WS + Rumble over wss:// verified');
 
+    // 5. Test HTTPS SSE (/api/p/events) + HTTPS POST (/api/p/msg) fallback (iOS Safari / mobile self-signed fix!)
+    const sseAssign = await new Promise((resolve, reject) => {
+      const req = https.get(`https://127.0.0.1:${HTTPS_PORT}/api/p/events?slot=2`, { rejectUnauthorized: false }, (res) => {
+        let buf = '';
+        res.on('data', (chunk) => {
+          buf += chunk.toString('utf8');
+          const idx = buf.indexOf('\n\n');
+          if (idx !== -1) {
+            const line = buf.slice(0, idx).split('\n').find((l) => l.startsWith('data: '));
+            if (line) resolve({ msg: JSON.parse(line.slice(6)), req });
+          }
+        });
+      });
+      req.on('error', reject);
+    });
+    assert.equal(sseAssign.msg.type, 'assign');
+    assert.equal(sseAssign.msg.slot, 2);
+    assert.ok(sseAssign.msg.sid, 'SSE assign includes sid');
+
+    const postBody = JSON.stringify({
+      type: 'input',
+      src: 'gyro',
+      gyroActive: true,
+      state: { triangle: true, gyroPitch: 15.0, accelY: -1.0 },
+    });
+    const postStatus = await new Promise((resolve, reject) => {
+      const req = https.request({
+        host: '127.0.0.1',
+        port: HTTPS_PORT,
+        path: `/api/p/msg?sid=${encodeURIComponent(sseAssign.msg.sid)}`,
+        method: 'POST',
+        rejectUnauthorized: false,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postBody) },
+      }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      req.on('error', reject);
+      req.write(postBody);
+      req.end();
+    });
+    assert.equal(postStatus, 200);
+    const padSse = await waitUdp((p) => p.msgType === 0x100002 && p.body[0] === 2 && (p.body[17] & 0x10) === 0x10);
+    assert.equal(padSse.raw.length, 100);
+    sseAssign.req.destroy();
+    console.log('✓ 5. HTTPS SSE (/api/p/events) + POST (/api/p/msg) fallback -> Cemuhook DSU UDP verified!');
+
     udp.close(); vpad.close(); p1.close(); p2.close(); host.close();
-    console.log('\nALL RUST v2.2 (HTTPS + WSS + DSU + WLAN) E2E TESTS PASSED!');
+    console.log('\nALL RUST v2.2.2 (HTTPS + WSS + SSE Fallback + DSU + WLAN) E2E TESTS PASSED!');
   } catch (err) {
     console.error('E2E FAILED:', err);
     console.error('Server logs:\n', logs);

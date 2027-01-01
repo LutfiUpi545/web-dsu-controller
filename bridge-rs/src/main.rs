@@ -21,7 +21,7 @@ use profiles::{apply_button_map, apply_motion_profile, default_config_path, defa
 use tls::{build_self_signed_tls, Transport};
 use ws::{compute_accept_key, split_ws, WsSender};
 
-const APP_VERSION: &str = "2.2.1";
+const APP_VERSION: &str = "2.2.2";
 
 // Embedded web assets — single portable executable with zero external files!
 const ASSET_INDEX_HTML: &[u8] = include_bytes!("../../public/index.html");
@@ -33,6 +33,31 @@ const ASSET_HOST_CSS: &[u8] = include_bytes!("../../public/host.css");
 const ASSET_HOST_JS: &[u8] = include_bytes!("../../public/host.js");
 const ASSET_ICON_SVG: &[u8] = include_bytes!("../../public/icon.svg");
 const ASSET_MANIFEST: &[u8] = include_bytes!("../../public/manifest.webmanifest");
+
+#[derive(Clone)]
+enum PlayerSink {
+    Ws(WsSender),
+    Sse(Transport),
+}
+
+impl PlayerSink {
+    fn send_text(&self, text: &str) -> std::io::Result<()> {
+        match self {
+            PlayerSink::Ws(ws) => ws.send_text(text),
+            PlayerSink::Sse(tx) => {
+                let frame = format!("data: {text}\n\n");
+                tx.write_all_and_flush(frame.as_bytes())
+            }
+        }
+    }
+
+    fn close(&self) {
+        match self {
+            PlayerSink::Ws(ws) => ws.close(),
+            PlayerSink::Sse(tx) => tx.close(),
+        }
+    }
+}
 
 struct PlayerSession {
     slot: usize,
@@ -47,7 +72,7 @@ struct PlayerSession {
     muted: bool,
     connected_at: i64,
     state: ControllerState,
-    ws: WsSender,
+    ws: PlayerSink,
     ws_id: u64,
     last_host_tx: Instant,
 }
@@ -175,6 +200,7 @@ impl AppState {
         let global_name = self.cfg.find_profile(&self.cfg.global_profile_id).str_or("name", "Wii Remote");
         let msg = Json::obj(vec![
             ("type", Json::Str("assign".to_string())),
+            ("sid", Json::Str(p.id.clone())),
             ("slot", Json::Num(slot as f64)),
             ("playerNum", Json::Num((slot + 1) as f64)),
             ("dsuName", Json::Str(format!("DSUClient/{slot}/"))),
@@ -253,6 +279,10 @@ impl AppState {
 
     fn find_slot_by_ws(&self, ws_id: u64) -> Option<usize> {
         self.players.values().find(|p| p.ws_id == ws_id).map(|p| p.slot)
+    }
+
+    fn find_slot_by_sid(&self, sid: &str) -> Option<usize> {
+        self.players.values().find(|p| p.id == sid).map(|p| p.slot)
     }
 
     fn save_shared_profile(&mut self, mut p: Json, author_fallback: &str, dsu: &DsuServer) -> Json {
@@ -603,6 +633,35 @@ fn handle_client(tx: Transport, app: Arc<SharedApp>) {
             };
             write_http(&tx, "200 OK", "text/plain; charset=utf-8", content.as_bytes(), &extra);
         }
+        "/api/p/events" => {
+            let pref = query.get("slot").and_then(|v| v.parse::<usize>().ok());
+            let ua = headers.get("user-agent").cloned().unwrap_or_default();
+            handle_player_sse(tx, pref, &ua, app);
+        }
+        "/api/p/msg" => {
+            let sid = query.get("sid").map(|s| s.as_str()).unwrap_or("");
+            let raw = String::from_utf8_lossy(body);
+            if sid.is_empty() {
+                write_http(&tx, "400 Bad Request", "application/json", br#"{"ok":false,"error":"missing sid"}"#, "");
+            } else if let Ok(msg) = json::parse(&raw) {
+                let found = {
+                    let mut g = app.state.lock().unwrap();
+                    if let Some(cur_slot) = g.find_slot_by_sid(sid) {
+                        process_player_msg(&mut g, cur_slot, &msg, &app.dsu);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if found {
+                    write_http(&tx, "200 OK", "application/json", br#"{"ok":true}"#, "");
+                } else {
+                    write_http(&tx, "404 Not Found", "application/json", br#"{"ok":false,"error":"session expired"}"#, "");
+                }
+            } else {
+                write_http(&tx, "400 Bad Request", "application/json", br#"{"ok":false,"error":"invalid json"}"#, "");
+            }
+        }
         "/" | "/index.html" => write_http(&tx, "200 OK", "text/html; charset=utf-8", ASSET_INDEX_HTML, ""),
         "/host" | "/host.html" => write_http(&tx, "200 OK", "text/html; charset=utf-8", ASSET_HOST_HTML, ""),
         "/styles.css" => write_http(&tx, "200 OK", "text/css; charset=utf-8", ASSET_STYLES_CSS, ""),
@@ -645,7 +704,94 @@ fn handle_vpad_ws(mut reader: ws::WsReader, sender: WsSender, app: Arc<SharedApp
     g.broadcast_hosts(&full);
 }
 
-fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usize>, ua: &str, is_tls: bool, app: Arc<SharedApp>) {
+fn process_player_msg(g: &mut AppState, cur_slot: usize, msg: &Json, dsu: &DsuServer) {
+    let typ = msg.str_or("type", "");
+    match typ.as_str() {
+        "hello" => {
+            if let Some(pl) = g.players.get_mut(&cur_slot) {
+                let dev = msg.str_or("device", "");
+                if !dev.is_empty() { pl.device_label = dev; }
+                pl.local_custom = msg.str_or("localCustom", "");
+                if let Some(b) = msg.get("secure").and_then(|v| v.as_bool()) { pl.secure_ctx = b; }
+                if let Some(b) = msg.get("hasMotion").and_then(|v| v.as_bool()) { pl.has_motion = b; }
+                if let Some(b) = msg.get("gyroActive").and_then(|v| v.as_bool()) { pl.gyro_active = b; }
+                if let Some(bp) = msg.get("batteryPct").and_then(|v| v.as_i64()) {
+                    pl.battery_pct = bp;
+                    pl.state.battery = battery_pct_to_dsu(bp);
+                }
+            }
+            let full = g.build_full_state_json(dsu);
+            g.broadcast_hosts(&full);
+        }
+        "local_mode" => {
+            if let Some(pl) = g.players.get_mut(&cur_slot) {
+                pl.local_custom = msg.str_or("localCustom", "");
+            }
+            let full = g.build_full_state_json(dsu);
+            g.broadcast_hosts(&full);
+        }
+        "share_to_host" => {
+            if let Some(prof) = msg.get("profile").cloned() {
+                let author = g.players.get(&cur_slot)
+                    .map(|p| format!("{} (P{})", p.device_label, cur_slot + 1))
+                    .unwrap_or_else(|| "Device".to_string());
+                let saved = g.save_shared_profile(prof, &author, dsu);
+                let ack = Json::obj(vec![
+                    ("type", Json::Str("share_ack".into())),
+                    ("profile", saved),
+                ]).to_string_compact();
+                if let Some(pl) = g.players.get(&cur_slot) {
+                    let _ = pl.ws.send_text(&ack);
+                }
+            }
+        }
+        "input" => {
+            let mut host_tel: Option<Json> = None;
+            if let Some(pl) = g.players.get_mut(&cur_slot) {
+                let src = msg.str_or("src", "");
+                if !src.is_empty() { pl.input_source = src; }
+                if let Some(b) = msg.get("gyroActive").and_then(|v| v.as_bool()) { pl.gyro_active = b; }
+                if let Some(bp) = msg.get("batteryPct").and_then(|v| v.as_i64()) { pl.battery_pct = bp; }
+                if let Some(st_j) = msg.get("state") {
+                    let mut st = ControllerState::from_json(st_j);
+                    st.battery = battery_pct_to_dsu(pl.battery_pct);
+                    pl.state = st;
+                }
+                let now = Instant::now();
+                if now.duration_since(pl.last_host_tx) >= Duration::from_millis(40) {
+                    pl.last_host_tx = now;
+                    host_tel = Some(Json::obj(vec![
+                        ("type", Json::Str("input".into())),
+                        ("slot", Json::Num(cur_slot as f64)),
+                        ("src", Json::Str(pl.input_source.clone())),
+                        ("gyroActive", Json::Bool(pl.gyro_active)),
+                        ("state", pl.state.to_json()),
+                    ]));
+                }
+            }
+            g.sync_slot_outputs(cur_slot, dsu);
+            if let Some(tel) = host_tel {
+                g.broadcast_hosts(&tel);
+            }
+        }
+        "ping" => {
+            if let Some(pl) = g.players.get(&cur_slot) {
+                let _ = pl.ws.send_text(r#"{"type":"pong"}"#);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_player_sse(tx: Transport, pref: Option<usize>, ua: &str, app: Arc<SharedApp>) {
+    let hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-store\r\nConnection: keep-alive\r\nX-Accel-Buffering: no\r\n\r\n";
+    if tx.write_all_and_flush(hdr.as_bytes()).is_err() {
+        tx.close();
+        return;
+    }
+
+    let is_tls = tx.is_tls();
+    let sink = PlayerSink::Sse(tx.clone());
     let ws_id = {
         let mut g = app.state.lock().unwrap();
         let Some(slot) = g.find_free_slot(pref) else {
@@ -653,8 +799,8 @@ fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usi
                 ("type", Json::Str("error".into())),
                 ("message", Json::Str("Semua 4 slot penuh (maksimal 4 controller simultan).".into())),
             ]).to_string_compact();
-            let _ = sender.send_text(&err);
-            sender.close();
+            let _ = sink.send_text(&err);
+            sink.close();
             return;
         };
         g.next_ws_id += 1;
@@ -674,7 +820,70 @@ fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usi
             muted: false,
             connected_at: now_millis(),
             state: st,
-            ws: sender.clone(),
+            ws: sink.clone(),
+            ws_id: id,
+            last_host_tx: Instant::now() - Duration::from_secs(1),
+        });
+        g.push_assign_to_player(slot);
+        g.sync_slot_outputs(slot, &app.dsu);
+        let full = g.build_full_state_json(&app.dsu);
+        g.broadcast_hosts(&full);
+        id
+    };
+
+    // Keep SSE stream alive with lightweight heartbeat comments until client disconnects or kicked
+    loop {
+        thread::sleep(Duration::from_secs(2));
+        let still_present = app.state.lock().unwrap().find_slot_by_ws(ws_id).is_some();
+        if !still_present {
+            break;
+        }
+        if tx.write_all_and_flush(b": hb\n\n").is_err() {
+            break;
+        }
+    }
+
+    tx.close();
+    let mut g = app.state.lock().unwrap();
+    if let Some(cur_slot) = g.find_slot_by_ws(ws_id) {
+        g.players.remove(&cur_slot);
+        g.sync_slot_outputs(cur_slot, &app.dsu);
+        let full = g.build_full_state_json(&app.dsu);
+        g.broadcast_hosts(&full);
+    }
+}
+
+fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usize>, ua: &str, is_tls: bool, app: Arc<SharedApp>) {
+    let sink = PlayerSink::Ws(sender.clone());
+    let ws_id = {
+        let mut g = app.state.lock().unwrap();
+        let Some(slot) = g.find_free_slot(pref) else {
+            let err = Json::obj(vec![
+                ("type", Json::Str("error".into())),
+                ("message", Json::Str("Semua 4 slot penuh (maksimal 4 controller simultan).".into())),
+            ]).to_string_compact();
+            let _ = sink.send_text(&err);
+            sink.close();
+            return;
+        };
+        g.next_ws_id += 1;
+        let id = g.next_ws_id;
+        let mut st = ControllerState::default();
+        st.connected = true;
+        g.players.insert(slot, PlayerSession {
+            slot,
+            id: format!("p-{id}-{}", now_millis() % 10000),
+            device_label: infer_device_label(ua),
+            input_source: "touch".to_string(),
+            local_custom: String::new(),
+            secure_ctx: is_tls,
+            has_motion: false,
+            gyro_active: false,
+            battery_pct: 100,
+            muted: false,
+            connected_at: now_millis(),
+            state: st,
+            ws: sink,
             ws_id: id,
             last_host_tx: Instant::now() - Duration::from_secs(1),
         });
@@ -687,79 +896,9 @@ fn handle_player_ws(mut reader: ws::WsReader, sender: WsSender, pref: Option<usi
 
     while let Ok(Some(text)) = reader.read_text() {
         let Ok(msg) = json::parse(&text) else { continue; };
-        let typ = msg.str_or("type", "");
         let mut g = app.state.lock().unwrap();
         let Some(cur_slot) = g.find_slot_by_ws(ws_id) else { break; };
-
-        match typ.as_str() {
-            "hello" => {
-                if let Some(pl) = g.players.get_mut(&cur_slot) {
-                    let dev = msg.str_or("device", "");
-                    if !dev.is_empty() { pl.device_label = dev; }
-                    pl.local_custom = msg.str_or("localCustom", "");
-                    if let Some(b) = msg.get("secure").and_then(|v| v.as_bool()) { pl.secure_ctx = b; }
-                    if let Some(b) = msg.get("hasMotion").and_then(|v| v.as_bool()) { pl.has_motion = b; }
-                    if let Some(b) = msg.get("gyroActive").and_then(|v| v.as_bool()) { pl.gyro_active = b; }
-                    if let Some(bp) = msg.get("batteryPct").and_then(|v| v.as_i64()) {
-                        pl.battery_pct = bp;
-                        pl.state.battery = battery_pct_to_dsu(bp);
-                    }
-                }
-                let full = g.build_full_state_json(&app.dsu);
-                g.broadcast_hosts(&full);
-            }
-            "local_mode" => {
-                if let Some(pl) = g.players.get_mut(&cur_slot) {
-                    pl.local_custom = msg.str_or("localCustom", "");
-                }
-                let full = g.build_full_state_json(&app.dsu);
-                g.broadcast_hosts(&full);
-            }
-            "share_to_host" => {
-                if let Some(prof) = msg.get("profile").cloned() {
-                    let author = g.players.get(&cur_slot)
-                        .map(|p| format!("{} (P{})", p.device_label, cur_slot + 1))
-                        .unwrap_or_else(|| "Device".to_string());
-                    let saved = g.save_shared_profile(prof, &author, &app.dsu);
-                    let ack = Json::obj(vec![
-                        ("type", Json::Str("share_ack".into())),
-                        ("profile", saved),
-                    ]).to_string_compact();
-                    let _ = sender.send_text(&ack);
-                }
-            }
-            "input" => {
-                let mut host_tel: Option<Json> = None;
-                if let Some(pl) = g.players.get_mut(&cur_slot) {
-                    let src = msg.str_or("src", "");
-                    if !src.is_empty() { pl.input_source = src; }
-                    if let Some(b) = msg.get("gyroActive").and_then(|v| v.as_bool()) { pl.gyro_active = b; }
-                    if let Some(bp) = msg.get("batteryPct").and_then(|v| v.as_i64()) { pl.battery_pct = bp; }
-                    if let Some(st_j) = msg.get("state") {
-                        let mut st = ControllerState::from_json(st_j);
-                        st.battery = battery_pct_to_dsu(pl.battery_pct);
-                        pl.state = st;
-                    }
-                    let now = Instant::now();
-                    if now.duration_since(pl.last_host_tx) >= Duration::from_millis(40) {
-                        pl.last_host_tx = now;
-                        host_tel = Some(Json::obj(vec![
-                            ("type", Json::Str("input".into())),
-                            ("slot", Json::Num(cur_slot as f64)),
-                            ("src", Json::Str(pl.input_source.clone())),
-                            ("gyroActive", Json::Bool(pl.gyro_active)),
-                            ("state", pl.state.to_json()),
-                        ]));
-                    }
-                }
-                g.sync_slot_outputs(cur_slot, &app.dsu);
-                if let Some(tel) = host_tel {
-                    g.broadcast_hosts(&tel);
-                }
-            }
-            "ping" => { let _ = sender.send_text(r#"{"type":"pong"}"#); }
-            _ => {}
-        }
+        process_player_msg(&mut g, cur_slot, &msg, &app.dsu);
     }
 
     sender.close();
