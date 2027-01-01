@@ -201,7 +201,11 @@
     if (st) {
       pcBackendBadge.textContent = `${st.backendName}${st.vpadClients > 0 ? ` • ${st.vpadClients} vPad` : ''}`;
       pcBackendBadge.className = `pill ${st.keyboardReady || st.vpadReady ? 'ok' : ''}`;
-      pcStatusNote.textContent = st.message || '';
+      if (pc && (pc.keyboardEnabled || pc.mouseAimEnabled) && pc.dsuEnabled !== false) {
+        pcStatusNote.textContent = '⚠️ Keyboard/Mouse PC aktif bersamaan dengan DSU — tombol HP akan mengirim klik mouse & keyboard ke Windows. Matikan jika main di emulator (Dolphin/Yuzu/Ryujinx).';
+      } else {
+        pcStatusNote.textContent = st.message || '';
+      }
     }
   }
 
@@ -467,7 +471,7 @@
 
   function formatTel(st) {
     if (!st) return 'LS(0,0) RS(0,0)';
-    return `LS(${Number(st.lx||0).toFixed(1)},${Number(st.ly||0).toFixed(1)}) RS(${Number(st.rx||0).toFixed(1)},${Number(st.ry||0).toFixed(1)}) • IMU(${Number(st.accelX||0).toFixed(2)},${Number(st.accelY||0).toFixed(2)},${Number(st.accelZ||0).toFixed(2)}g)`;
+    return `LS(${Number(st.lx||0).toFixed(1)},${Number(st.ly||0).toFixed(1)}) RS(${Number(st.rx||0).toFixed(1)},${Number(st.ry||0).toFixed(1)}) • Acc(${Number(st.accelX||0).toFixed(2)},${Number(st.accelY||0).toFixed(2)},${Number(st.accelZ||0).toFixed(2)}g) • Gyro(${Math.round(st.gyroPitch||0)},${Math.round(st.gyroYaw||0)},${Math.round(st.gyroRoll||0)}°/s)`;
   }
   function updateTelemetry(slot, st, gyroActive) {
     const card = slotsGrid.querySelector(`.slot-card[data-slot="${slot}"]`);

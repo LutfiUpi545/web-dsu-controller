@@ -324,40 +324,46 @@ impl AppState {
     }
 
     fn apply_bundle(&mut self, bundle_id: &str) {
-        let mut set_all = |prof_id: &str| {
-            self.cfg.global_profile_id = prof_id.to_string();
+        let set_all = |this: &mut Self, prof_id: &str| {
+            this.cfg.global_profile_id = prof_id.to_string();
             for s in 0..DSU_MAX_SLOTS {
-                self.cfg.slot_configs[s] = Json::obj(vec![
+                this.cfg.slot_configs[s] = Json::obj(vec![
                     ("mode", Json::Str("global".to_string())),
                     ("profileId", Json::Str(prof_id.to_string())),
                 ]);
             }
         };
+        let set_emu_mode = |this: &mut Self| {
+            this.cfg.pc_output.set("dsuEnabled", Json::Bool(true));
+            this.cfg.pc_output.set("keyboardEnabled", Json::Bool(false));
+            this.cfg.pc_output.set("mouseAimEnabled", Json::Bool(false));
+            this.pc.release_all();
+        };
         match bundle_id {
-            "dolphin_wiimote" => { self.cfg.pc_output.set("dsuEnabled", Json::Bool(true)); set_all("wii_remote"); }
-            "dolphin_sideways" => { self.cfg.pc_output.set("dsuEnabled", Json::Bool(true)); set_all("wii_sideways"); }
+            "dolphin_wiimote" => { set_emu_mode(self); set_all(self, "wii_remote"); }
+            "dolphin_sideways" => { set_emu_mode(self); set_all(self, "wii_sideways"); }
             "dolphin_nunchuk_2p" => {
-                self.cfg.pc_output.set("dsuEnabled", Json::Bool(true));
+                set_emu_mode(self);
                 self.cfg.global_profile_id = "wii_remote".to_string();
                 self.cfg.slot_configs[0] = Json::obj(vec![("mode", Json::Str("override".into())), ("profileId", Json::Str("wii_nunchuk".into()))]);
                 self.cfg.slot_configs[1] = Json::obj(vec![("mode", Json::Str("override".into())), ("profileId", Json::Str("wii_remote".into()))]);
                 self.cfg.slot_configs[2] = Json::obj(vec![("mode", Json::Str("global".into())), ("profileId", Json::Str("wii_remote".into()))]);
                 self.cfg.slot_configs[3] = Json::obj(vec![("mode", Json::Str("global".into())), ("profileId", Json::Str("wii_remote".into()))]);
             }
-            "dolphin_combo_1p" => { self.cfg.pc_output.set("dsuEnabled", Json::Bool(true)); set_all("wii_combo"); }
-            "cemu_classic" => { self.cfg.pc_output.set("dsuEnabled", Json::Bool(true)); set_all("wii_classic"); }
-            "switch_pro" => { self.cfg.pc_output.set("dsuEnabled", Json::Bool(true)); set_all("switch_pro"); }
+            "dolphin_combo_1p" => { set_emu_mode(self); set_all(self, "wii_combo"); }
+            "cemu_classic" => { set_emu_mode(self); set_all(self, "wii_classic"); }
+            "switch_pro" => { set_emu_mode(self); set_all(self, "switch_pro"); }
             "switch_joycon_pair" => {
-                self.cfg.pc_output.set("dsuEnabled", Json::Bool(true));
+                set_emu_mode(self);
                 self.cfg.global_profile_id = "joycon_left".to_string();
                 self.cfg.slot_configs[0] = Json::obj(vec![("mode", Json::Str("override".into())), ("profileId", Json::Str("joycon_left".into()))]);
                 self.cfg.slot_configs[1] = Json::obj(vec![("mode", Json::Str("override".into())), ("profileId", Json::Str("joycon_right".into()))]);
                 self.cfg.slot_configs[2] = Json::obj(vec![("mode", Json::Str("global".into())), ("profileId", Json::Str("joycon_left".into()))]);
                 self.cfg.slot_configs[3] = Json::obj(vec![("mode", Json::Str("global".into())), ("profileId", Json::Str("joycon_left".into()))]);
             }
-            "xbox_360" => set_all("xbox_360"),
-            "pc_wlan" => { self.cfg.pc_output.set("keyboardEnabled", Json::Bool(true)); set_all("xbox_360"); }
-            "ds4" => set_all("ds4"),
+            "xbox_360" => { set_emu_mode(self); set_all(self, "xbox_360"); }
+            "pc_wlan" => { self.cfg.pc_output.set("keyboardEnabled", Json::Bool(true)); set_all(self, "xbox_360"); }
+            "ds4" => { set_emu_mode(self); set_all(self, "ds4"); }
             _ => {}
         }
     }
@@ -440,7 +446,7 @@ fn parse_query(qs: &str) -> HashMap<String, String> {
 
 fn write_http(tx: &Transport, status: &str, content_type: &str, body: &[u8], extra_hdr: &str) {
     let hdr = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n{extra_hdr}\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nPermissions-Policy: accelerometer=(self), gyroscope=(self), magnetometer=(self)\r\nConnection: close\r\n{extra_hdr}\r\n",
         body.len()
     );
     let mut resp = Vec::with_capacity(hdr.len() + body.len());

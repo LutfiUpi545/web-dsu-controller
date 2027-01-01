@@ -451,27 +451,72 @@
     updateHud();
   });
 
-  // ====== ADVANCED IMU MOTION DSP ======
+  // ====== ADVANCED IMU MOTION DSP (devicemotion + deviceorientation + Generic Sensor fallback) ======
+  let motionSource = ''; // 'devicemotion' | 'orientation' | 'generic'
+  let devMotionHasData = false;
+  let devMotionHasRot = false;
+  let gyroDeniedByUser = false;
+  let lastOrientTs = 0;
+  let prevOrientAlpha = null, prevOrientBeta = null, prevOrientGamma = null;
+  let genericSensorsStarted = false;
+  let sensorFallbackTimer = null;
+
   function getScreenAngle() {
     if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
     return typeof window.orientation === 'number' ? ((window.orientation % 360) + 360) % 360 : 0;
   }
 
-  function handleDeviceMotion(ev) {
-    const acc = ev.accelerationIncludingGravity;
-    const rot = ev.rotationRate;
-    if (!acc && !rot) return;
-
+  function markGyroActive(src) {
+    motionSource = src;
     if (!gyroActive) {
       gyroActive = true;
       updateHud();
       sendHello();
     }
+  }
+
+  function applyGyroSample(spitch, syaw, sroll) {
+    rawGyroPitch = spitch;
+    rawGyroYaw = syaw;
+    rawGyroRoll = sroll;
+
+    if (currentProfile.autoDriftCal) {
+      if (Math.abs(rawGyroPitch - gyroBiasPitch) < 1.2 && Math.abs(rawGyroYaw - gyroBiasYaw) < 1.2 && Math.abs(rawGyroRoll - gyroBiasRoll) < 1.2) {
+        gyroBiasPitch = gyroBiasPitch * 0.98 + rawGyroPitch * 0.02;
+        gyroBiasYaw = gyroBiasYaw * 0.98 + rawGyroYaw * 0.02;
+        gyroBiasRoll = gyroBiasRoll * 0.98 + rawGyroRoll * 0.02;
+      }
+    }
+
+    const dp = rawGyroPitch - gyroBiasPitch;
+    const dy = rawGyroYaw - gyroBiasYaw;
+    const dr = rawGyroRoll - gyroBiasRoll;
+    const alphaSmooth = Math.max(0.08, 1.0 - (currentProfile.gyroSmoothing || 0));
+    smoothPitch = smoothPitch + (dp - smoothPitch) * alphaSmooth;
+    smoothYaw = smoothYaw + (dy - smoothYaw) * alphaSmooth;
+    smoothRoll = smoothRoll + (dr - smoothRoll) * alphaSmooth;
+
+    gyroPitch = smoothPitch;
+    gyroYaw = smoothYaw;
+    gyroRoll = smoothRoll;
+    dirty = true;
+  }
+
+  function handleDeviceMotion(ev) {
+    const acc = ev.accelerationIncludingGravity;
+    const rot = ev.rotationRate;
+    const hasAcc = !!(acc && (acc.x != null || acc.y != null || acc.z != null));
+    const hasRot = !!(rot && (rot.alpha != null || rot.beta != null || rot.gamma != null));
+    if (!hasAcc && !hasRot) return;
+
+    devMotionHasData = true;
+    if (hasRot) devMotionHasRot = true;
+    markGyroActive('devicemotion');
 
     const angle = getScreenAngle();
     const sign = isIOS ? -1.0 : 1.0;
 
-    if (acc && acc.x != null && acc.y != null && acc.z != null) {
+    if (hasAcc) {
       const px = (acc.x || 0) * sign;
       const py = (acc.y || 0) * sign;
       const pz = (acc.z || 0) * sign;
@@ -485,9 +530,10 @@
       accelX = rawAccelX;
       accelY = rawAccelY;
       accelZ = rawAccelZ;
+      dirty = true;
     }
 
-    if (rot && (rot.alpha != null || rot.beta != null || rot.gamma != null)) {
+    if (hasRot) {
       const beta = rot.beta || 0;
       const gamma = rot.gamma || 0;
       const alpha = rot.alpha || 0;
@@ -495,32 +541,112 @@
       if (angle === 90) { spitch = -gamma; sroll = beta; }
       else if (angle === 270) { spitch = gamma; sroll = -beta; }
       else if (angle === 180) { spitch = -beta; sroll = -gamma; }
-      rawGyroPitch = spitch;
-      rawGyroYaw = -alpha;
-      rawGyroRoll = sroll;
+      applyGyroSample(spitch, -alpha, sroll);
+    }
+  }
 
-      // Auto-drift calibration when device rests steady
-      if (currentProfile.autoDriftCal) {
-        if (Math.abs(rawGyroPitch - gyroBiasPitch) < 1.2 && Math.abs(rawGyroYaw - gyroBiasYaw) < 1.2 && Math.abs(rawGyroRoll - gyroBiasRoll) < 1.2) {
-          gyroBiasPitch = gyroBiasPitch * 0.98 + rawGyroPitch * 0.02;
-          gyroBiasYaw = gyroBiasYaw * 0.98 + rawGyroYaw * 0.02;
-          gyroBiasRoll = gyroBiasRoll * 0.98 + rawGyroRoll * 0.02;
+  function wrapAngleDelta(cur, prev) {
+    let d = cur - prev;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    return d;
+  }
+
+  function handleDeviceOrientation(ev) {
+    if (ev.beta == null && ev.gamma == null && ev.alpha == null) return;
+    const beta = ev.beta || 0;   // pitch [-180, 180]
+    const gamma = ev.gamma || 0; // roll  [-90, 90]
+    const alpha = ev.alpha || 0; // yaw   [0, 360]
+    const now = performance.now();
+
+    // If devicemotion isn't giving gravity/accel, synthesize tilt gravity vector from beta/gamma
+    if (!devMotionHasData) {
+      markGyroActive('orientation');
+      const br = (beta * Math.PI) / 180;
+      const gr = (gamma * Math.PI) / 180;
+      const angle = getScreenAngle();
+      let gx = Math.sin(gr) * Math.cos(br);
+      let gy = Math.sin(br);
+      const gz = Math.cos(gr) * Math.cos(br);
+      let sx = gx, sy = gy;
+      if (angle === 90) { sx = -gy; sy = gx; }
+      else if (angle === 270) { sx = gy; sy = -gx; }
+      else if (angle === 180) { sx = -gx; sy = -gy; }
+      accelX = -sx;
+      accelY = -gz;
+      accelZ = sy;
+      dirty = true;
+    }
+
+    // If devicemotion has no hardware rotationRate, derive deg/s from orientation delta
+    if (!devMotionHasRot) {
+      if (prevOrientAlpha !== null && lastOrientTs > 0) {
+        const dt = Math.max(0.008, (now - lastOrientTs) / 1000);
+        if (dt < 0.25) {
+          const dBeta = wrapAngleDelta(beta, prevOrientBeta) / dt;
+          const dGamma = wrapAngleDelta(gamma, prevOrientGamma) / dt;
+          const dAlpha = wrapAngleDelta(alpha, prevOrientAlpha) / dt;
+          const angle = getScreenAngle();
+          let spitch = dBeta, sroll = dGamma;
+          if (angle === 90) { spitch = -dGamma; sroll = dBeta; }
+          else if (angle === 270) { spitch = dGamma; sroll = -dBeta; }
+          else if (angle === 180) { spitch = -dBeta; sroll = -dGamma; }
+          markGyroActive(devMotionHasData ? 'devicemotion' : 'orientation');
+          applyGyroSample(spitch, -dAlpha, sroll);
         }
       }
-
-      const dp = rawGyroPitch - gyroBiasPitch;
-      const dy = rawGyroYaw - gyroBiasYaw;
-      const dr = rawGyroRoll - gyroBiasRoll;
-      const alphaSmooth = Math.max(0.08, 1.0 - (currentProfile.gyroSmoothing || 0));
-      smoothPitch = smoothPitch + (dp - smoothPitch) * alphaSmooth;
-      smoothYaw = smoothYaw + (dy - smoothYaw) * alphaSmooth;
-      smoothRoll = smoothRoll + (dr - smoothRoll) * alphaSmooth;
-
-      gyroPitch = smoothPitch;
-      gyroYaw = smoothYaw;
-      gyroRoll = smoothRoll;
+      prevOrientAlpha = alpha;
+      prevOrientBeta = beta;
+      prevOrientGamma = gamma;
+      lastOrientTs = now;
     }
-    dirty = true;
+  }
+
+  function tryStartGenericSensors() {
+    if (genericSensorsStarted || devMotionHasData) return;
+    genericSensorsStarted = true;
+    try {
+      if (typeof window.Accelerometer === 'function') {
+        const acc = new window.Accelerometer({ frequency: 60 });
+        acc.addEventListener('reading', () => {
+          if (devMotionHasData) return;
+          markGyroActive('generic');
+          const angle = getScreenAngle();
+          const px = acc.x || 0, py = acc.y || 0, pz = acc.z || 0;
+          let sx = px, sy = py;
+          if (angle === 90) { sx = -py; sy = px; }
+          else if (angle === 270) { sx = py; sy = -px; }
+          else if (angle === 180) { sx = -px; sy = -py; }
+          accelX = -sx / 9.80665;
+          accelY = -pz / 9.80665;
+          accelZ = sy / 9.80665;
+          dirty = true;
+        });
+        acc.addEventListener('error', () => {});
+        acc.start();
+      }
+    } catch {}
+    try {
+      if (typeof window.Gyroscope === 'function') {
+        const gyr = new window.Gyroscope({ frequency: 60 });
+        gyr.addEventListener('reading', () => {
+          if (devMotionHasRot) return;
+          markGyroActive('generic');
+          const rad2deg = 180 / Math.PI;
+          const beta = (gyr.x || 0) * rad2deg;
+          const gamma = (gyr.y || 0) * rad2deg;
+          const alpha = (gyr.z || 0) * rad2deg;
+          const angle = getScreenAngle();
+          let spitch = beta, sroll = gamma;
+          if (angle === 90) { spitch = -gamma; sroll = beta; }
+          else if (angle === 270) { spitch = gamma; sroll = -beta; }
+          else if (angle === 180) { spitch = -beta; sroll = -gamma; }
+          applyGyroSample(spitch, -alpha, sroll);
+        });
+        gyr.addEventListener('error', () => {});
+        gyr.start();
+      }
+    } catch {}
   }
 
   async function enableGyro(fromUserGesture = false) {
@@ -529,20 +655,39 @@
       return;
     }
     try {
+      // iOS 13+ requires requestPermission() to run FIRST inside a direct click/touchend gesture
       if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
         if (!fromUserGesture) return;
         const perm = await DeviceMotionEvent.requestPermission();
         if (perm !== 'granted') {
-          showToast('Izin sensor Motion ditolak di browser HP.', 3000);
+          gyroDeniedByUser = true;
+          showToast('Izin Motion ditolak. Buka Pengaturan Safari → Motion & Orientation Access.', 3600);
           return;
+        }
+      }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        if (fromUserGesture) {
+          try { await DeviceOrientationEvent.requestPermission(); } catch {}
         }
       }
       if (!gyroListening) {
         window.addEventListener('devicemotion', handleDeviceMotion, { passive: true });
+        window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
         gyroListening = true;
-        showToast('Sensor Gyro/Motion diaktifkan!', 1600);
+        if (fromUserGesture) showToast('Sensor Gyro/Motion aktif! Gerakkan HP untuk tes.', 2000);
       }
-    } catch {}
+      clearTimeout(sensorFallbackTimer);
+      sensorFallbackTimer = setTimeout(() => {
+        if (!devMotionHasData) tryStartGenericSensors();
+        if (!gyroActive && fromUserGesture) {
+          showToast('Sensor belum mengirim data — pastikan izin Sensor Motion aktif di browser HP.', 3400);
+        }
+      }, 1200);
+    } catch (err) {
+      if (fromUserGesture) {
+        showToast(`Gagal aktifkan Gyro: ${err?.message || 'izin ditolak browser'}`, 3200);
+      }
+    }
   }
 
   function recenterGyro() {
@@ -558,11 +703,22 @@
   }
 
   gyroBtn.addEventListener('click', () => {
-    enterFullscreenAndOrient();
-    if (gyroActive) recenterGyro();
-    else enableGyro(true);
+    if (gyroActive) {
+      recenterGyro();
+      enterFullscreenAndOrient();
+    } else {
+      // IMPORTANT: call enableGyro(true) BEFORE fullscreen so iOS Safari keeps the user gesture token!
+      enableGyro(true);
+    }
   });
   recenterBtn.addEventListener('click', recenterGyro);
+
+  // Auto-request/unlock motion on first user tap on the controller if still idle
+  document.addEventListener('touchend', () => {
+    if (window.isSecureContext && currentProfile.motionEnabled && !gyroActive && !gyroDeniedByUser) {
+      enableGyro(true);
+    }
+  }, { passive: true });
 
   if (window.isSecureContext && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') {
     enableGyro(false);
