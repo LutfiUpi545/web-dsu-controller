@@ -1,23 +1,25 @@
-/* Nordic Slate & Calm Indigo — 60-30-10 Color Theory System */
+/* Console Native OS Theme — Nintendo Switch OS / Steam Deck Aesthetic */
 :root {
-  --bg: #0f1218;          /* 60% Dominant neutral graphite canvas */
-  --panel: #161b24;       /* 30% Primary elevated surface */
-  --panel-2: #1d2330;     /* 30% Interactive card surface */
-  --surface-sub: #12161f; /* Recessed inputs & code wells */
-  --border: #283042;      /* Subtle hairline structural divider */
-  --border-hover: #3b4661;
-  --text: #edf1f7;        /* High-legibility soft white (WCAG AAA) */
-  --muted: #94a3b8;       /* Calm slate secondary text (WCAG AA) */
-  --accent: #5b6cf9;      /* 10% Calm Indigo primary accent */
-  --accent-hover: #6f7efb;
-  --accent-soft: rgba(91, 108, 249, 0.14);
-  --teal: #10b981;        /* Semantic: Live / Connected */
-  --teal-soft: rgba(16, 185, 129, 0.14);
-  --amber: #d97706;       /* Semantic: Per-Slot Override / Notice */
-  --amber-soft: rgba(217, 119, 6, 0.14);
-  --danger: #e11d48;      /* Semantic: Destructive */
-  --danger-soft: rgba(225, 29, 72, 0.14);
-  --radius: 14px;
+  --bg: #141820;          /* Deep calm console charcoal */
+  --panel: #1b202b;       /* Elevated matte console card */
+  --panel-2: #222836;     /* Interactive console tile */
+  --surface-sub: #12161e; /* Recessed well */
+  --border: #2c3447;      /* Crisp architectural border */
+  --border-hover: #424f6b;
+  --text: #f3f6fa;        /* High-legibility console white */
+  --muted: #94a1b5;       /* Calm slate secondary text */
+  --accent: #00c2e0;      /* Joy-Con Neon Cyan */
+  --accent-hover: #19d4f2;
+  --accent-soft: rgba(0, 194, 224, 0.14);
+  --coral: #ff4f5e;       /* Joy-Con Coral Red (P2) */
+  --coral-soft: rgba(255, 79, 94, 0.15);
+  --teal: #22c55e;        /* Connected / P3 Mint */
+  --teal-soft: rgba(34, 197, 94, 0.15);
+  --amber: #f59e0b;       /* Override / P4 Amber */
+  --amber-soft: rgba(245, 158, 11, 0.15);
+  --danger: #ff4f5e;
+  --danger-soft: rgba(255, 79, 94, 0.16);
+  --radius: 16px;
 }
 
 * { box-sizing: border-box; }
@@ -95,12 +97,12 @@ code {
   transition: transform .08s, background .15s, border-color .15s;
 }
 .btn:active { transform: scale(0.98); }
-.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); color: #07131a; font-weight: 700; }
 .btn.primary:hover { background: var(--accent-hover); }
 .btn.ghost { background: var(--panel-2); border-color: var(--border); color: var(--text); }
-.btn.ghost:hover { border-color: var(--border-hover); background: #252d3e; }
-.btn.danger { background: var(--danger-soft); border-color: rgba(225, 29, 72, 0.35); color: #fda4af; }
-.btn.danger:hover { background: rgba(225, 29, 72, 0.24); }
+.btn.ghost:hover { border-color: var(--border-hover); background: #293144; }
+.btn.danger { background: var(--danger-soft); border-color: rgba(255, 79, 94, 0.4); color: #fda4af; }
+.btn.danger:hover { background: rgba(255, 79, 94, 0.25); }
 .btn.sm { padding: 6px 10px; font-size: 0.76rem; border-radius: 8px; }
 .btn.full { width: 100%; }
 
@@ -108,7 +110,7 @@ code {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
   gap: 20px;
-  padding: 20px 24px 32px;
+  padding: 20px 24px 64px;
   max-width: 1480px;
   margin: 0 auto;
 }
@@ -116,10 +118,10 @@ code {
 
 .panel {
   background: var(--panel);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
 }
 
 .panel-head {
@@ -130,17 +132,17 @@ code {
   margin-bottom: 14px;
   flex-wrap: wrap;
 }
-.panel-head h2 { margin: 0; font-size: 0.96rem; font-weight: 700; letter-spacing: -0.01em; }
+.panel-head h2 { margin: 0; font-size: 0.98rem; font-weight: 800; letter-spacing: -0.01em; }
 .sub { margin: 4px 0 0; font-size: 0.79rem; color: var(--muted); line-height: 1.45; }
 .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .badge-live {
   background: var(--accent-soft);
-  border: 1px solid rgba(91, 108, 249, 0.35);
-  color: #c7d2fe;
+  border: 1px solid rgba(0, 194, 224, 0.4);
+  color: #7ce8fa;
   font-size: 0.74rem;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
 }
 
@@ -167,11 +169,11 @@ code {
   display: flex;
   flex-direction: column;
   align-items: center;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 0.8rem;
 }
-.proto-btn small { font-weight: 500; font-size: 0.68rem; opacity: 0.85; }
-.proto-btn.active { background: var(--accent); color: #fff; }
+.proto-btn small { font-weight: 600; font-size: 0.68rem; opacity: 0.85; }
+.proto-btn.active { background: var(--accent); color: #07131a; }
 .proto-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
 .qr-box {
@@ -300,44 +302,59 @@ code {
   padding: 7px 10px;
 }
 
-/* Emulator & Mode Preset Bundles */
+/* Emulator & Mode Preset Bundles — Console Controller Tiles */
 .bundle-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
   margin-bottom: 14px;
 }
 .bundle-btn {
-  text-align: left;
+  text-align: center;
   background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 10px 11px;
   color: var(--text);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  transition: border-color .15s, background .15s, transform .08s;
+  align-items: center;
+  gap: 4px;
+  transition: border-color .16s, background .16s, transform .1s, box-shadow .16s;
 }
-.bundle-btn:hover { border-color: var(--border-hover); background: #232a3a; }
-.bundle-btn:active { transform: scale(0.985); }
+.bundle-btn:hover {
+  border-color: var(--border-hover);
+  background: #272f40;
+  transform: translateY(-1px);
+}
+.bundle-btn:active { transform: scale(0.975); }
 .bundle-btn.active {
   border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(91, 108, 249, 0.35);
+  background: linear-gradient(180deg, rgba(0, 194, 224, 0.16), rgba(0, 194, 224, 0.06));
+  box-shadow: 0 0 0 1px rgba(0, 194, 224, 0.45), 0 8px 22px rgba(0, 194, 224, 0.14);
 }
-.b-emu { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; color: #a5b4fc; letter-spacing: 0.05em; }
-.bundle-btn strong { font-size: 0.85rem; }
-.bundle-btn small { font-size: 0.71rem; color: var(--muted); }
+.bundle-ico {
+  width: 46px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #dbe4f0;
+  margin-bottom: 2px;
+}
+.bundle-btn.active .bundle-ico { color: #ffffff; }
+.b-emu { font-size: 0.64rem; font-weight: 700; text-transform: uppercase; color: var(--accent); letter-spacing: 0.06em; }
+.bundle-btn strong { font-size: 0.85rem; line-height: 1.2; }
+.bundle-btn small { font-size: 0.69rem; color: var(--muted); line-height: 1.25; }
 
 .global-select-row { display: grid; grid-template-columns: minmax(220px, 340px) 1fr; gap: 12px; align-items: end; }
 @media (max-width: 720px) { .global-select-row { grid-template-columns: 1fr; } }
 .global-meta-pill {
   background: var(--surface-sub);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 11px;
+  border-radius: 10px;
+  padding: 8px 12px;
   font-size: 0.78rem;
   color: var(--muted);
   min-height: 36px;
@@ -367,7 +384,7 @@ code {
 .vault-card {
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 12px;
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -377,51 +394,59 @@ code {
 .vault-card small { font-size: 0.72rem; color: var(--muted); display: block; margin-top: 2px; }
 .vault-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* Per-Slot Cards */
-.slots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Per-Slot Console Cards (Switch OS P1 Cyan / P2 Coral / P3 Mint / P4 Amber) */
+.slots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 820px) { .slots-grid { grid-template-columns: 1fr; } }
 
 .slot-card {
   background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 15px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: border-color .15s;
+  transition: border-color .18s, box-shadow .18s;
 }
-.slot-card.connected { border-color: rgba(16, 185, 129, 0.45); }
-.slot-card.override { border-color: rgba(217, 119, 6, 0.5); }
-.slot-card.muted { opacity: 0.68; }
+.slot-card[data-slot="0"].connected { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(0, 194, 224, 0.3), 0 10px 26px rgba(0, 194, 224, 0.12); }
+.slot-card[data-slot="1"].connected { border-color: var(--coral); box-shadow: 0 0 0 1px rgba(255, 79, 94, 0.3), 0 10px 26px rgba(255, 79, 94, 0.12); }
+.slot-card[data-slot="2"].connected { border-color: var(--teal); box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.3), 0 10px 26px rgba(34, 197, 94, 0.12); }
+.slot-card[data-slot="3"].connected { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.3), 0 10px 26px rgba(245, 158, 11, 0.12); }
+.slot-card.override { border-style: solid; }
+.slot-card.muted { opacity: 0.65; }
 
 .slot-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .slot-id { display: flex; align-items: center; gap: 8px; }
+.slot-ico { width: 28px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: #dbe4f0; flex-shrink: 0; }
 .slot-num {
   background: var(--surface-sub);
   border: 1px solid var(--border);
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 7px;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 0.8rem;
+  letter-spacing: 0.03em;
 }
-.slot-card.connected .slot-num { background: var(--teal-soft); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
-.slot-dsu { font-size: 0.74rem; color: var(--muted); font-family: monospace; }
+.slot-card[data-slot="0"].connected .slot-num { background: var(--accent); border-color: var(--accent); color: #09131a; }
+.slot-card[data-slot="1"].connected .slot-num { background: var(--coral); border-color: var(--coral); color: #fff; }
+.slot-card[data-slot="2"].connected .slot-num { background: var(--teal); border-color: var(--teal); color: #07190e; }
+.slot-card[data-slot="3"].connected .slot-num { background: var(--amber); border-color: var(--amber); color: #1a1204; }
+.slot-dsu { font-size: 0.74rem; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
 .slot-badges { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .pill {
   font-size: 0.69rem;
-  font-weight: 600;
-  padding: 2px 8px;
+  font-weight: 700;
+  padding: 3px 9px;
   border-radius: 999px;
   background: var(--surface-sub);
   border: 1px solid var(--border);
   color: var(--muted);
 }
-.pill.ok { background: var(--teal-soft); border-color: rgba(16, 185, 129, 0.35); color: #6ee7b7; }
-.pill.warn { background: var(--amber-soft); border-color: rgba(217, 119, 6, 0.4); color: #fcd34d; }
-.pill.global { background: var(--accent-soft); border-color: rgba(91, 108, 249, 0.35); color: #c7d2fe; }
-.pill.override { background: var(--amber-soft); border-color: rgba(217, 119, 6, 0.45); color: #fde68a; }
+.pill.ok { background: var(--teal-soft); border-color: rgba(34, 197, 94, 0.4); color: #86efac; }
+.pill.warn { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+.pill.global { background: var(--accent-soft); border-color: rgba(0, 194, 224, 0.4); color: #7ce8fa; }
+.pill.override { background: var(--coral-soft); border-color: rgba(255, 79, 94, 0.45); color: #fda4af; }
 
 .mode-toggle {
   display: grid;
@@ -442,8 +467,8 @@ code {
   border-radius: 7px;
   cursor: pointer;
 }
-.mode-opt.active.global { background: var(--accent); color: #fff; }
-.mode-opt.active.override { background: var(--amber); color: #fff; }
+.mode-opt.active.global { background: var(--accent); color: #07131a; font-weight: 700; }
+.mode-opt.active.override { background: var(--coral); color: #fff; font-weight: 700; }
 
 .override-box {
   background: var(--surface-sub);
@@ -479,7 +504,7 @@ code {
   color: #64748b;
   border: 1px solid var(--border);
 }
-.k-tag.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.k-tag.on { background: var(--accent); color: #07131a; border-color: var(--accent); }
 .imu-row { font-size: 0.71rem; color: var(--muted); font-family: monospace; }
 
 .slot-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -566,3 +591,41 @@ code {
   z-index: 90;
 }
 .hidden { display: none !important; }
+
+/* Console Native Bottom Action Legend Bar (Switch OS / Steam Deck style) */
+.console-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 18;
+  background: rgba(16, 20, 28, 0.92);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.cf-items { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.cf-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #cbd5e1; }
+.cf-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--text);
+  color: #111620;
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+.cf-key.cyan { background: var(--accent); color: #07131a; }
+.cf-key.coral { background: var(--coral); color: #fff; }
+@media (max-width: 720px) { .console-footer { display: none; } }

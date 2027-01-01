@@ -357,6 +357,19 @@
     }
   }
 
+  function slotIconSvg(layout) {
+    if (layout === 'wii_remote' || layout === 'wii_nunchuk') {
+      return '<svg viewBox="0 0 20 30" width="16" height="22" fill="none"><rect x="4" y="2" width="12" height="26" rx="3.5" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="13" r="2" fill="#00c2e0"/></svg>';
+    }
+    if (layout === 'joycon_left') {
+      return '<svg viewBox="0 0 20 30" width="16" height="22" fill="none"><rect x="4" y="2" width="12" height="26" rx="6" stroke="#00c2e0" stroke-width="2" fill="rgba(0,194,224,0.14)"/><circle cx="10" cy="10" r="2.2" fill="#00c2e0"/></svg>';
+    }
+    if (layout === 'joycon_right') {
+      return '<svg viewBox="0 0 20 30" width="16" height="22" fill="none"><rect x="4" y="2" width="12" height="26" rx="6" stroke="#ff4f5e" stroke-width="2" fill="rgba(255,79,94,0.14)"/><circle cx="10" cy="19" r="2.2" fill="#ff4f5e"/></svg>';
+    }
+    return '<svg viewBox="0 0 34 24" width="24" height="18" fill="none"><rect x="2" y="4" width="30" height="16" rx="7" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="12" r="2.2" fill="#00c2e0"/><circle cx="24" cy="10" r="1.4" fill="currentColor"/><circle cx="24" cy="14" r="1.4" fill="#ff4f5e"/></svg>';
+  }
+
   function renderSlots() {
     const connectedCount = state.slots.filter((s) => Boolean(s.player)).length;
     connectedCountBadge.textContent = `${connectedCount} / ${state.slots.length || 4} HP`;
@@ -373,7 +386,7 @@
       card.dataset.slot = String(s);
 
       const head = document.createElement('div'); head.className = 'slot-head';
-      head.innerHTML = `<div class="slot-id"><span class="slot-num">P${s + 1}</span><span class="slot-dsu">${slotObj.dsuName}</span></div>`;
+      head.innerHTML = `<div class="slot-id"><span class="slot-num">P${s + 1}</span><span class="slot-ico">${slotIconSvg(prof.layout)}</span><span class="slot-dsu">${slotObj.dsuName}</span></div>`;
       const badges = document.createElement('div'); badges.className = 'slot-badges';
       const modePill = document.createElement('span'); modePill.className = `pill ${isOverride ? 'override' : 'global'}`;
       modePill.textContent = isOverride ? `Custom: ${prof.name}` : `Global: ${prof.name}`;

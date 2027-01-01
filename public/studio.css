@@ -16,14 +16,14 @@
   max-width: 960px;
   height: 100%;
   max-height: 760px;
-  background: #161b24;
-  color: #edf1f7;
-  border: 1px solid #283042;
+  background: #1b202b;
+  color: #f3f6fa;
+  border: 1.5px solid #2c3447;
   border-radius: 16px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
 }
 
 .studio-shell input,
@@ -40,8 +40,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: #11151d;
-  border-bottom: 1px solid #283042;
+  background: #141820;
+  border-bottom: 1px solid #2c3447;
   gap: 8px;
 }
 
@@ -49,18 +49,18 @@
 .stab {
   border: 1px solid transparent;
   background: transparent;
-  color: #94a3b8;
+  color: #94a1b5;
   padding: 6px 12px;
   border-radius: 9px;
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
-.stab.active { background: #5b6cf9; color: #fff; }
+.stab.active { background: #00c2e0; color: #07131a; }
 .studio-close {
   border: none;
-  background: #1e293b;
+  background: #222836;
   color: #e2e8f0;
   width: 30px;
   height: 30px;
@@ -84,23 +84,23 @@
 
 /* Controls */
 .st-sel, .st-input, .st-textarea {
-  background: #0d1324;
-  color: #e6ecff;
-  border: 1px solid #2b385e;
+  background: #12161e;
+  color: #f3f6fa;
+  border: 1px solid #2c3447;
   border-radius: 8px;
   padding: 6px 8px;
   font-size: 0.78rem;
   outline: none;
 }
-.st-sel:focus, .st-input:focus, .st-textarea:focus { border-color: #7c3aed; }
+.st-sel:focus, .st-input:focus, .st-textarea:focus { border-color: #00c2e0; }
 .st-input { flex: 1; min-width: 120px; }
 .st-input.sm { max-width: 140px; }
 .st-textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.72rem; resize: vertical; }
 .st-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; color: #cbd5e1; white-space: nowrap; cursor: pointer; }
 .st-btn {
-  border: 1px solid #334155;
-  background: #1e293b;
-  color: #e2e8f0;
+  border: 1px solid #313b50;
+  background: #222836;
+  color: #f3f6fa;
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 0.74rem;
@@ -108,9 +108,9 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.st-btn.primary { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
-.st-btn.ok { background: #059669; border-color: #10b981; color: #fff; }
-.st-btn.danger { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+.st-btn.primary { background: #00c2e0; border-color: #00c2e0; color: #07131a; }
+.st-btn.ok { background: #22c55e; border-color: #22c55e; color: #07190e; }
+.st-btn.danger { background: rgba(255, 79, 94, 0.18); border-color: rgba(255, 79, 94, 0.5); color: #fda4af; }
 
 /* Tab 1: Drag & Drop Editor */
 .ed-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

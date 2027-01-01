@@ -15,16 +15,16 @@
   const studioOverlay = $('studioOverlay');
   const themeBtn = $('themeBtn');
 
-  // 1-Tap Ergonomic Light Matte / OLED Dark Matte Theme (saved in browser cache)
-  const THEME_KEY = 'dsu_web_theme_v2';
+  // 1-Tap Console Native Dark / Crisp Light Matte Theme (saved in browser cache)
+  const THEME_KEY = 'dsu_web_theme_v3';
   function applyTheme(mode) {
     document.documentElement.dataset.theme = mode;
     if (themeBtn) themeBtn.textContent = mode === 'dark' ? '☀' : '☾';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#11141b' : '#eef1f6');
+    if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#141820' : '#eef2f7');
     try { localStorage.setItem(THEME_KEY, mode); } catch {}
   }
-  try { applyTheme(localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'); } catch { applyTheme('light'); }
+  try { applyTheme(localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'); } catch { applyTheme('dark'); }
   if (themeBtn) {
     themeBtn.addEventListener('click', () => {
       applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');

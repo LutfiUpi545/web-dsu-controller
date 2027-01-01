@@ -1,44 +1,46 @@
-/* Soft Ergonomic Matte Light (60-30-10) + OLED Dark Matte Theme Support */
+/* Console Native OS Theme (Switch OS / Steam Deck) — Dark Default + Crisp Light Matte Toggle */
 :root {
-  --bg: #eef1f6;           /* 60% Soft low-glare mist canvas */
-  --surface: #ffffff;      /* 30% Sculpted tactile button surface */
-  --surface-border: #d8dee9;
-  --surface-press: #dfe5ef;
-  --ink: #334155;
-  --ink-strong: #0f172a;
-  --hud-bg: rgba(255, 255, 255, 0.86);
+  --bg: #eef2f7;           /* Crisp Light Matte */
+  --surface: #ffffff;
+  --surface-border: #d5dde8;
+  --surface-press: #dde5f0;
+  --ink: #2c384a;
+  --ink-strong: #0e1624;
+  --hud-bg: rgba(255, 255, 255, 0.88);
   --hud-border: rgba(148, 163, 184, 0.35);
-  --accent: #4f46e5;       /* 10% Calm Slate Indigo */
-  --accent-press: #4338ca;
-  --accent-ring: rgba(79, 70, 229, 0.25);
-  --accent-bg: rgba(79, 70, 229, 0.08);
-  --teal: #0d9488;
-  --amber: #d97706;
+  --accent: #00a8c6;       /* Joy-Con Cyan */
+  --accent-press: #008ca6;
+  --accent-ring: rgba(0, 168, 198, 0.32);
+  --accent-bg: rgba(0, 168, 198, 0.1);
+  --teal: #16a34a;
+  --amber: #f59e0b;
+  --coral: #ff4f5e;
   --touch-bg: #e2e8f0;
   --touch-border: #94a3b8;
-  --shadow: 0 3px 10px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-press: inset 0 2px 6px rgba(15, 23, 42, 0.16);
+  --shadow: 0 4px 12px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-press: inset 0 2px 7px rgba(15, 23, 42, 0.18);
 }
 
 html[data-theme="dark"] {
-  --bg: #11141b;           /* 60% OLED-friendly deep matte slate */
-  --surface: #1c212c;      /* 30% Elevated dark matte button */
-  --surface-border: #2c3446;
-  --surface-press: #272f40;
-  --ink: #cbd5e1;
-  --ink-strong: #f1f5f9;
-  --hud-bg: rgba(22, 27, 36, 0.88);
-  --hud-border: rgba(59, 70, 97, 0.5);
-  --accent: #5b6cf9;       /* 10% Soft Luminous Indigo */
-  --accent-press: #4b5be0;
-  --accent-ring: rgba(91, 108, 249, 0.35);
-  --accent-bg: rgba(91, 108, 249, 0.14);
-  --teal: #14b8a6;
+  --bg: #141820;           /* Console Native Charcoal */
+  --surface: #212836;      /* Sculpted matte controller button */
+  --surface-border: #313b50;
+  --surface-press: #2a3346;
+  --ink: #dbe4f0;
+  --ink-strong: #f4f7fb;
+  --hud-bg: rgba(20, 24, 32, 0.9);
+  --hud-border: rgba(66, 79, 107, 0.55);
+  --accent: #00c2e0;       /* Joy-Con Neon Cyan */
+  --accent-press: #00a2bd;
+  --accent-ring: rgba(0, 194, 224, 0.38);
+  --accent-bg: rgba(0, 194, 224, 0.14);
+  --teal: #22c55e;
   --amber: #f59e0b;
-  --touch-bg: #171c26;
+  --coral: #ff4f5e;
+  --touch-bg: #191f2b;
   --touch-border: #334155;
-  --shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
-  --shadow-press: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow: 0 5px 14px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-press: inset 0 3px 9px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -180,7 +182,7 @@ html, body {
   line-height: 1;
 }
 .cbtn.pressed { background: var(--surface-press); transform: scale(0.94); box-shadow: var(--shadow-press); }
-.cbtn.purple { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cbtn.purple { background: var(--accent); border-color: var(--accent); color: #07131a; }
 .cbtn.purple.pressed { background: var(--accent-press); }
 .cbtn.locked { outline: 3px solid var(--amber); outline-offset: 2px; }
 .cbtn.pill { border-radius: 18px; }
