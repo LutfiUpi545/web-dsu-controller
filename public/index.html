@@ -26,7 +26,7 @@
       <button type="button" id="gyroBtn" class="hud-btn hidden">Aktifkan Gyro</button>
       <button type="button" id="recenterBtn" class="hud-btn hidden" title="Recenter Gyro / IR">Recenter</button>
       <button type="button" id="lockModeBtn" class="hud-btn hidden" title="Mode Kunci Tombol (Hold Lock)">🔓 Lock</button>
-      <button type="button" id="studioBtn" class="hud-btn" title="Custom Layout, Gyro & Share">✎ Custom</button>
+      <button type="button" id="studioBtn" class="hud-btn" title="Atur Posisi & Ukuran Tombol">✎ Edit</button>
       <button type="button" id="themeBtn" class="hud-btn" title="Ganti Tema Terang / Gelap">☾</button>
       <button type="button" id="fsBtn" class="hud-btn" title="Fullscreen">⛶</button>
     </div>
@@ -38,46 +38,25 @@
   <!-- Dynamic Controller Surface -->
   <main id="padRoot" class="pad-root" aria-label="DSU Game Controller"></main>
 
-  <!-- Custom Layout + Gyro/Motion + Browser Cache & Share Studio -->
-  <div id="studioOverlay" class="studio-overlay hidden" role="dialog" aria-modal="true" aria-label="Custom Controller Studio">
+  <!-- Simple Layout Editor + Gyro & Share -->
+  <div id="studioOverlay" class="studio-overlay hidden" role="dialog" aria-modal="true" aria-label="Edit Layout Controller">
     <div class="studio-shell">
       <div class="studio-head">
         <div class="studio-tabs" role="tablist">
-          <button type="button" class="stab active" data-stab="layout">Layout Editor</button>
-          <button type="button" class="stab" data-stab="motion">Gyro &amp; Motion</button>
-          <button type="button" class="stab" data-stab="share">Cache &amp; Share</button>
+          <button type="button" class="stab active" data-stab="layout">Posisi &amp; Ukuran</button>
+          <button type="button" class="stab" data-stab="motion">Gyro</button>
+          <button type="button" class="stab" data-stab="share">Share</button>
         </div>
         <button type="button" id="studioCloseBtn" class="studio-close" aria-label="Tutup">&times;</button>
       </div>
 
-      <!-- TAB 1: DRAG & DROP CUSTOM LAYOUT EDITOR -->
+      <!-- TAB 1: SIMPLE MOVE & RESIZE EDITOR (existing buttons only) -->
       <section class="studio-pane active" data-spane="layout">
         <div class="ed-toolbar">
-          <select id="edTemplateSel" class="st-sel" title="Mulai dari template">
-            <option value="">Template...</option>
-            <option value="wii_remote">Wii Remote</option>
-            <option value="wii_sideways">Wii Sideways</option>
-            <option value="wii_nunchuk">Wii Nunchuk</option>
-            <option value="wii_combo">Wii Remote+Nunchuk</option>
-            <option value="wii_classic">Wii Classic</option>
-            <option value="switch_pro">Switch Pro</option>
-            <option value="xbox_360">Xbox 360</option>
-            <option value="ds4">DualShock 4</option>
-            <option value="blank">Kosong</option>
-          </select>
-          <select id="edOrientSel" class="st-sel" title="Orientasi">
-            <option value="landscape">Landscape</option>
-            <option value="portrait">Portrait</option>
-          </select>
-          <select id="edAspectSel" class="st-sel" title="Preview Rasio Layar">
-            <option value="full">Layar Ini</option>
-            <option value="21:9">Preview 21:9</option>
-            <option value="16:9">Preview 16:9</option>
-            <option value="9:21">Preview 9:21</option>
-          </select>
+          <span id="edLayoutName" class="ed-hint" style="font-weight:700;color:#edf1f7;margin-right:auto;">Layout Aktif</span>
           <label class="st-chk"><input type="checkbox" id="edSnapChk" checked /> Grid</label>
-          <button type="button" id="edAddBtn" class="st-btn primary">+ Tombol</button>
-          <button type="button" id="edApplyNowBtn" class="st-btn ok">Pakai</button>
+          <button type="button" id="edResetBtn" class="st-btn">↺ Reset</button>
+          <button type="button" id="edApplyNowBtn" class="st-btn ok">✓ Simpan</button>
         </div>
 
         <div class="ed-stage-wrap">
@@ -85,26 +64,7 @@
         </div>
 
         <div id="edInspector" class="ed-inspector">
-          <span class="ed-hint">Geser komponen di atas, atau ketuk untuk ubah ukuran, label &amp; binding tombol.</span>
-        </div>
-
-        <div class="ed-palette">
-          <button type="button" class="pal-btn" data-add="btn:cross:A">A</button>
-          <button type="button" class="pal-btn" data-add="btn:circle:B">B</button>
-          <button type="button" class="pal-btn" data-add="btn:square:X">X</button>
-          <button type="button" class="pal-btn" data-add="btn:triangle:Y">Y</button>
-          <button type="button" class="pal-btn" data-add="btn:l1:L1">L1</button>
-          <button type="button" class="pal-btn" data-add="btn:r1:R1">R1</button>
-          <button type="button" class="pal-btn" data-add="btn:l2:L2">L2</button>
-          <button type="button" class="pal-btn" data-add="btn:r2:R2">R2</button>
-          <button type="button" class="pal-btn" data-add="btn:options:+">+</button>
-          <button type="button" class="pal-btn" data-add="btn:share:-">-</button>
-          <button type="button" class="pal-btn" data-add="btn:home:H">Home</button>
-          <button type="button" class="pal-btn" data-add="dpad:dpad:D-Pad">D-Pad</button>
-          <button type="button" class="pal-btn" data-add="stick_l:ls:L-Stick">L-Stick</button>
-          <button type="button" class="pal-btn" data-add="stick_r:rs:R-Stick">R-Stick</button>
-          <button type="button" class="pal-btn" data-add="touchpad:touch:IR/Touch">Touchpad</button>
-          <button type="button" class="pal-btn" data-add="shake:shake:SHAKE">Shake</button>
+          <span class="ed-hint">Geser tombol untuk memindah, atau ketuk tombol untuk mengubah ukurannya.</span>
         </div>
       </section>
 

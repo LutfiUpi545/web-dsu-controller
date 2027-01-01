@@ -1182,6 +1182,60 @@
             { id: 'sk', type: 'shake', label: 'SHAKE', x: 50, y: 80, w: 58, h: 11, shape: 'pill' },
           ],
         };
+      case 'joycon_left':
+        return {
+          orientation: 'portrait',
+          items: [
+            { id: 'zl', type: 'btn', bind: 'l2', label: 'ZL', x: 28, y: 12, w: 38, h: 10, shape: 'pill', color: 'purple' },
+            { id: 'l', type: 'btn', bind: 'l1', label: 'L', x: 72, y: 12, w: 38, h: 10, shape: 'pill' },
+            { id: 'ls', type: 'stick_l', label: 'L-Stick', x: 36, y: 36, w: 46, h: 24 },
+            { id: 'up', type: 'btn', bind: 'dpadUp', label: '▲', x: 36, y: 60, w: 18, h: 10, shape: 'circle', magicL: 'l2', magicR: 'l1' },
+            { id: 'rt', type: 'btn', bind: 'dpadRight', label: '▶', x: 54, y: 71, w: 18, h: 10, shape: 'circle' },
+            { id: 'dn', type: 'btn', bind: 'dpadDown', label: '▼', x: 36, y: 82, w: 18, h: 10, shape: 'circle' },
+            { id: 'lt', type: 'btn', bind: 'dpadLeft', label: '◀', x: 18, y: 71, w: 18, h: 10, shape: 'circle' },
+            { id: 'm', type: 'btn', bind: 'share', label: '−', x: 84, y: 28, w: 16, h: 8, shape: 'mini' },
+            { id: 'p', type: 'btn', bind: 'options', label: '+', x: 84, y: 40, w: 16, h: 8, shape: 'mini' },
+            { id: 'sl', type: 'btn', bind: 'r1', label: 'SL', x: 84, y: 58, w: 18, h: 14, shape: 'pill', color: 'purple' },
+            { id: 'sr', type: 'btn', bind: 'r2', label: 'SR', x: 84, y: 78, w: 18, h: 14, shape: 'pill', color: 'purple' },
+          ],
+        };
+      case 'joycon_right':
+        return {
+          orientation: 'portrait',
+          items: [
+            { id: 'r', type: 'btn', bind: 'r1', label: 'R', x: 28, y: 12, w: 38, h: 10, shape: 'pill' },
+            { id: 'zr', type: 'btn', bind: 'r2', label: 'ZR', x: 72, y: 12, w: 38, h: 10, shape: 'pill', color: 'purple' },
+            { id: 'bx', type: 'btn', bind: 'triangle', label: 'X', x: 64, y: 28, w: 18, h: 10, shape: 'circle', magicL: 'r1', magicR: 'r2' },
+            { id: 'ba', type: 'btn', bind: 'circle', label: 'A', x: 82, y: 39, w: 18, h: 10, shape: 'circle', color: 'purple' },
+            { id: 'bb', type: 'btn', bind: 'cross', label: 'B', x: 64, y: 50, w: 18, h: 10, shape: 'circle' },
+            { id: 'by', type: 'btn', bind: 'square', label: 'Y', x: 46, y: 39, w: 18, h: 10, shape: 'circle' },
+            { id: 'rs', type: 'stick_r', label: 'R-Stick', x: 64, y: 74, w: 46, h: 24 },
+            { id: 'p', type: 'btn', bind: 'options', label: '+', x: 16, y: 28, w: 16, h: 8, shape: 'mini' },
+            { id: 'h', type: 'btn', bind: 'home', label: 'HOME', x: 16, y: 40, w: 16, h: 8, shape: 'mini', color: 'mint' },
+            { id: 'sl', type: 'btn', bind: 'l1', label: 'SL', x: 16, y: 58, w: 18, h: 14, shape: 'pill', color: 'purple' },
+            { id: 'sr', type: 'btn', bind: 'l2', label: 'SR', x: 16, y: 78, w: 18, h: 14, shape: 'pill', color: 'purple' },
+          ],
+        };
+      case 'wii_combo':
+        return {
+          orientation: 'landscape',
+          items: [
+            { id: 'z', type: 'btn', bind: 'l2', label: 'Z', x: 10, y: 12, w: 13, h: 15, shape: 'shoulder', color: 'purple' },
+            { id: 'c', type: 'btn', bind: 'l1', label: 'C', x: 24, y: 12, w: 12, h: 15, shape: 'shoulder' },
+            { id: 'sk', type: 'shake', label: 'SHAKE', x: 75, y: 12, w: 14, h: 15, shape: 'shoulder' },
+            { id: 'b', type: 'btn', bind: 'square', label: 'B', x: 90, y: 12, w: 13, h: 15, shape: 'shoulder', color: 'purple' },
+            { id: 'ls', type: 'stick_l', label: 'L', x: 14, y: 46, w: 17, h: 36 },
+            { id: 'dp', type: 'dpad', label: 'D-Pad', x: 28, y: 74, w: 18, h: 38 },
+            { id: 'm', type: 'btn', bind: 'share', label: '−', x: 42, y: 36, w: 7, h: 14, shape: 'mini' },
+            { id: 'h', type: 'btn', bind: 'home', label: 'H', x: 50, y: 36, w: 7, h: 14, shape: 'mini', color: 'mint' },
+            { id: 'p', type: 'btn', bind: 'options', label: '+', x: 58, y: 36, w: 7, h: 14, shape: 'mini' },
+            { id: 'ir', type: 'touchpad', label: 'IR', x: 50, y: 64, w: 18, h: 24 },
+            { id: 'b1', type: 'btn', bind: 'triangle', label: '1', x: 84, y: 36, w: 10, h: 22, shape: 'circle' },
+            { id: 'ba', type: 'btn', bind: 'cross', label: 'A', x: 92, y: 54, w: 10, h: 22, shape: 'circle', color: 'purple' },
+            { id: 'b2', type: 'btn', bind: 'circle', label: '2', x: 84, y: 72, w: 10, h: 22, shape: 'circle' },
+            { id: 'bb', type: 'btn', bind: 'square', label: 'B', x: 76, y: 54, w: 10, h: 22, shape: 'circle' },
+          ],
+        };
       case 'blank':
         return { orientation: 'landscape', items: [] };
       default: // dual-stick ergonomic landscape template (works beautifully on 21:9!)
@@ -1496,12 +1550,10 @@
     }
   }
 
-  // ====== STUDIO UI: DRAG & DROP EDITOR + MOTION TUNER + CACHE & SHARE ======
+  // ====== SIMPLE LAYOUT EDITOR (MOVE & RESIZE ONLY) + GYRO & SHARE ======
   const edCanvas = $('edCanvas');
   const edInspector = $('edInspector');
-  const edTemplateSel = $('edTemplateSel');
-  const edOrientSel = $('edOrientSel');
-  const edAspectSel = $('edAspectSel');
+  const edLayoutName = $('edLayoutName');
   const edSnapChk = $('edSnapChk');
   const shNameInput = $('shNameInput');
   const shAuthorInput = $('shAuthorInput');
@@ -1509,13 +1561,23 @@
   const shCacheList = $('shCacheList');
   const shVaultList = $('shVaultList');
 
-  function openStudio() {
-    if (currentProfile.layout === 'custom' && currentProfile.customLayout) {
-      draftLayout = JSON.parse(JSON.stringify(currentProfile.customLayout));
-    } else {
-      draftLayout = getTemplateItems(currentProfile.layout || 'wii_remote');
+  function ensureBaseDims(layoutObj) {
+    for (const it of layoutObj.items || []) {
+      if (!it._bw) it._bw = it.w;
+      if (!it._bh) it._bh = it.h;
+      if (!it._scale) it._scale = 1.0;
     }
-    edOrientSel.value = draftLayout.orientation || currentProfile.orientation || 'landscape';
+    return layoutObj;
+  }
+
+  function openStudio() {
+    if (currentProfile.layout === 'custom' && currentProfile.customLayout && Array.isArray(currentProfile.customLayout.items) && currentProfile.customLayout.items.length) {
+      draftLayout = ensureBaseDims(JSON.parse(JSON.stringify(currentProfile.customLayout)));
+    } else {
+      draftLayout = ensureBaseDims(getTemplateItems(currentProfile.layout || 'wii_remote'));
+    }
+    selectedItemId = null;
+    if (edLayoutName) edLayoutName.textContent = currentProfile.name || 'Layout Aktif';
     shNameInput.value = localOverride ? localOverride.name : `${currentProfile.name} Custom`;
     shAuthorInput.value = getDefaultAuthor();
     syncMotionFormFromProfile(currentProfile);
@@ -1540,9 +1602,6 @@
     edCanvas.innerHTML = '';
     edCanvas.classList.toggle('show-grid', edSnapChk.checked);
     edCanvas.classList.remove('ar-21-9', 'ar-16-9', 'ar-9-21');
-    if (edAspectSel.value === '21:9') edCanvas.classList.add('ar-21-9');
-    else if (edAspectSel.value === '16:9') edCanvas.classList.add('ar-16-9');
-    else if (edAspectSel.value === '9:21') edCanvas.classList.add('ar-9-21');
 
     for (const item of draftLayout.items) {
       const node = document.createElement('div');
@@ -1586,101 +1645,71 @@
     renderEditorInspector();
   }
 
+  function applyItemScale(item, nextScale) {
+    const s = Math.max(0.5, Math.min(1.8, Math.round(nextScale * 20) / 20));
+    item._scale = s;
+    item.w = Math.max(5, Math.min(85, Math.round((item._bw || item.w) * s * 10) / 10));
+    item.h = Math.max(6, Math.min(70, Math.round((item._bh || item.h) * s * 10) / 10));
+    renderEditorCanvas();
+  }
+
   function renderEditorInspector() {
     const item = draftLayout.items.find((x) => x.id === selectedItemId);
     if (!item) {
-      edInspector.innerHTML = `<span class="ed-hint">Geser komponen di canvas, atau ketuk tombol di bawah untuk menambah komponen baru.</span>`;
+      edInspector.innerHTML = `<span class="ed-hint">Geser tombol untuk memindah, atau ketuk tombol untuk mengubah ukurannya.</span>`;
       return;
     }
     edInspector.innerHTML = '';
-    const lblIn = document.createElement('input');
-    lblIn.className = 'st-input'; lblIn.style.maxWidth = '84px'; lblIn.value = item.label || ''; lblIn.placeholder = 'Label';
-    lblIn.addEventListener('input', () => { item.label = lblIn.value; renderEditorCanvas(); });
+    const nameEl = document.createElement('strong');
+    nameEl.style.fontSize = '0.8rem';
+    nameEl.style.minWidth = '42px';
+    nameEl.textContent = item.label || item.bind || item.type;
 
-    const bindSel = document.createElement('select');
-    bindSel.className = 'st-sel';
-    const binds = ['cross','circle','square','triangle','l1','r1','l2','r2','l3','r3','share','options','home','touchBtn','dpadUp','dpadDown','dpadLeft','dpadRight'];
-    if (item.type === 'btn') {
-      for (const b of binds) {
-        const o = document.createElement('option'); o.value = b; o.textContent = b; if (item.bind === b) o.selected = true; bindSel.appendChild(o);
-      }
-      bindSel.addEventListener('change', () => { item.bind = bindSel.value; });
-    }
+    const curScale = Number(item._scale || 1.0);
+    const minusBtn = document.createElement('button');
+    minusBtn.type = 'button'; minusBtn.className = 'st-btn'; minusBtn.textContent = '−';
+    minusBtn.addEventListener('click', () => applyItemScale(item, (item._scale || 1) - 0.1));
 
-    const clrSel = document.createElement('select');
-    clrSel.className = 'st-sel';
-    for (const c of ['default','purple','green','red','blue','amber','mint']) {
-      const o = document.createElement('option'); o.value = c; o.textContent = c; if ((item.color || 'default') === c) o.selected = true; clrSel.appendChild(o);
-    }
-    clrSel.addEventListener('change', () => { item.color = clrSel.value; });
+    const rng = document.createElement('input');
+    rng.type = 'range'; rng.min = '0.5'; rng.max = '1.8'; rng.step = '0.05';
+    rng.value = String(curScale);
+    rng.style.flex = '1'; rng.style.minWidth = '110px';
+    rng.addEventListener('input', () => applyItemScale(item, Number(rng.value)));
 
-    const wLab = document.createElement('label'); wLab.className = 'st-chk'; wLab.textContent = 'W:';
-    const wRng = document.createElement('input'); wRng.type = 'range'; wRng.min = '5'; wRng.max = '85'; wRng.value = String(item.w); wRng.style.width = '68px';
-    wRng.addEventListener('input', () => { item.w = Number(wRng.value); renderEditorCanvas(); });
-    wLab.append(wRng);
+    const plusBtn = document.createElement('button');
+    plusBtn.type = 'button'; plusBtn.className = 'st-btn'; plusBtn.textContent = '+';
+    plusBtn.addEventListener('click', () => applyItemScale(item, (item._scale || 1) + 0.1));
 
-    const hLab = document.createElement('label'); hLab.className = 'st-chk'; hLab.textContent = 'H:';
-    const hRng = document.createElement('input'); hRng.type = 'range'; hRng.min = '6'; hRng.max = '70'; hRng.value = String(item.h); hRng.style.width = '68px';
-    hRng.addEventListener('input', () => { item.h = Number(hRng.value); renderEditorCanvas(); });
-    hLab.append(hRng);
+    const pct = document.createElement('span');
+    pct.className = 'ed-hint';
+    pct.style.minWidth = '40px';
+    pct.style.textAlign = 'right';
+    pct.textContent = `${Math.round(curScale * 100)}%`;
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button'; delBtn.className = 'st-btn danger'; delBtn.textContent = 'Hapus';
-    delBtn.addEventListener('click', () => {
-      draftLayout.items = draftLayout.items.filter((x) => x.id !== item.id);
-      selectedItemId = null;
-      renderEditorCanvas();
-    });
-
-    edInspector.append(lblIn);
-    if (item.type === 'btn') edInspector.append(bindSel);
-    edInspector.append(clrSel, wLab, hLab, delBtn);
+    edInspector.append(nameEl, minusBtn, rng, plusBtn, pct);
   }
 
-  edTemplateSel.addEventListener('change', () => {
-    if (!edTemplateSel.value) return;
-    draftLayout = getTemplateItems(edTemplateSel.value);
-    edOrientSel.value = draftLayout.orientation;
-    selectedItemId = null;
-    edTemplateSel.value = '';
-    renderEditorCanvas();
-  });
-  edOrientSel.addEventListener('change', () => { draftLayout.orientation = edOrientSel.value; });
-  edAspectSel.addEventListener('change', renderEditorCanvas);
   edSnapChk.addEventListener('change', renderEditorCanvas);
-
-  function addPaletteItem(spec) {
-    const [type, bind, label] = spec.split(':');
-    const isLand = draftLayout.orientation === 'landscape';
-    const item = {
-      id: 'it_' + Date.now() + '_' + Math.floor(Math.random() * 999),
-      type,
-      bind: type === 'btn' ? bind : undefined,
-      label,
-      x: 50, y: 50,
-      w: type === 'dpad' || type.startsWith('stick') ? (isLand ? 16 : 36) : (type === 'touchpad' ? (isLand ? 20 : 50) : (isLand ? 10 : 20)),
-      h: type === 'dpad' || type.startsWith('stick') ? (isLand ? 34 : 22) : (type === 'touchpad' ? (isLand ? 22 : 10) : (isLand ? 18 : 11)),
-      shape: type === 'shake' || type === 'touchpad' ? 'pill' : 'circle',
-      color: 'default',
-    };
-    draftLayout.items.push(item);
-    selectedItemId = item.id;
+  $('edResetBtn').addEventListener('click', () => {
+    const baseKey = hostProfile.layout || 'wii_remote';
+    draftLayout = ensureBaseDims(getTemplateItems(baseKey));
+    selectedItemId = null;
     renderEditorCanvas();
-  }
-  studioOverlay.querySelectorAll('.pal-btn').forEach((b) => b.addEventListener('click', () => addPaletteItem(b.dataset.add)));
-  $('edAddBtn').addEventListener('click', () => addPaletteItem('btn:cross:A'));
+    showToast('Posisi & ukuran dikembalikan ke default!', 1500);
+  });
 
   function collectDraftProfile() {
     const name = shNameInput.value.trim() || `${currentProfile.name} Custom`;
     const author = shAuthorInput.value.trim() || getDefaultAuthor();
     try { localStorage.setItem(AUTHOR_KEY, author); } catch {}
+    const cleanItems = (draftLayout.items || []).map(({ _bw, _bh, _scale, ...rest }) => rest);
     return normalizeProfile({
       id: localOverride?.id || ('local_' + Date.now()),
       name,
       authorDevice: author,
       layout: 'custom',
-      orientation: edOrientSel.value || draftLayout.orientation || 'landscape',
-      customLayout: JSON.parse(JSON.stringify(draftLayout)),
+      orientation: draftLayout.orientation || currentProfile.orientation || 'landscape',
+      customLayout: { orientation: draftLayout.orientation || currentProfile.orientation || 'landscape', items: cleanItems },
       motionMode: $('mfMotionMode').value,
       motionEnabled: $('mfMotionMode').value !== 'off',
       gyroActivateMode: $('mfActivateMode').value,
@@ -1701,7 +1730,7 @@
       autoDriftCal: $('mfAutoDrift').checked,
       rumbleEnabled: $('mfRumble').checked,
       buttonLockEnabled: $('mfLockBtn').checked,
-      touchPointerMode: draftLayout.items.some((x) => x.type === 'touchpad') ? 'ir' : 'off',
+      touchPointerMode: cleanItems.some((x) => x.type === 'touchpad') ? 'ir' : 'off',
     });
   }
 
@@ -1746,9 +1775,12 @@
 
   $('edApplyNowBtn').addEventListener('click', () => {
     const prof = collectDraftProfile();
+    const list = loadCachedPresets().filter((x) => x.id !== prof.id);
+    list.unshift(prof);
+    saveCachedPresets(list);
     setActiveLocalPreset(prof);
     studioOverlay.classList.add('hidden');
-    showToast(`Layout "${prof.name}" diterapkan!`, 1800);
+    showToast('Posisi & ukuran disimpan ke cache HP!', 1800);
   });
 
   function renderCacheList() {
