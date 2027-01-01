@@ -200,11 +200,17 @@
     }
     if (st) {
       pcBackendBadge.textContent = `${st.backendName}${st.vpadClients > 0 ? ` • ${st.vpadClients} vPad` : ''}`;
-      pcBackendBadge.className = `pill ${st.keyboardReady || st.vpadReady ? 'ok' : ''}`;
+      pcBackendBadge.className = `pill ${st.vpadReady ? 'ok' : ''}`;
       if (pc && (pc.keyboardEnabled || pc.mouseAimEnabled) && pc.dsuEnabled !== false) {
-        pcStatusNote.textContent = '⚠️ Keyboard/Mouse PC aktif bersamaan dengan DSU — tombol HP akan mengirim klik mouse & keyboard ke Windows. Matikan jika main di emulator (Dolphin/Yuzu/Ryujinx).';
+        pcStatusNote.textContent = '⚠️ Keyboard/Mouse PC aktif bersamaan dengan DSU — tombol HP akan mengirim klik mouse & keyboard ke Windows. Matikan jika main di emulator (Dolphin/Yuzu/Ryujinx/Eden).';
       } else {
         pcStatusNote.textContent = st.message || '';
+      }
+      const vh = $('vigemHintRow');
+      if (vh) {
+        const needsVigem = !st.vpadReady && String(st.backendName || '').toLowerCase().includes('win');
+        vh.classList.toggle('hidden', !needsVigem);
+        vh.style.display = needsVigem ? 'flex' : 'none';
       }
     }
   }

@@ -45,8 +45,12 @@ impl PcInputManager {
             return;
         }
         let vpad_auto = pc_cfg.bool_or("virtualPadAuto", true);
-        if vpad_auto && self.backend.vpad_ready() {
+        if vpad_auto {
             self.backend.update_vpad(slot, st);
+        } else if self.backend.vpad_ready() {
+            let mut off = ControllerState::default();
+            off.connected = false;
+            self.backend.update_vpad(slot, &off);
         }
 
         let kb_enabled = pc_cfg.bool_or("keyboardEnabled", false);
@@ -209,10 +213,13 @@ fn is_mouse_btn(k: &str) -> bool {
     matches!(k, "MOUSE_LEFT" | "MOUSE_RIGHT" | "MOUSE_MIDDLE")
 }
 
-// ======================= WINDOWS NATIVE WIN32 SENDINPUT =======================
+// ======================= WINDOWS NATIVE WIN32 + VIGEMBUS =======================
 #[cfg(target_os = "windows")]
 struct PlatformBackend {
     held_vk: HashMap<u16, bool>,
+    vigem: Option<std::sync::Arc<vigem_client::Client>>,
+    pads: [Option<vigem_client::Xbox360Wired<std::sync::Arc<vigem_client::Client>>>; DSU_MAX_SLOTS],
+    last_vigem_try: std::time::Instant,
 }
 
 #[cfg(target_os = "windows")]
@@ -250,13 +257,31 @@ extern "system" {
 
 #[cfg(target_os = "windows")]
 impl PlatformBackend {
-    fn new() -> Self { Self { held_vk: HashMap::new() } }
-    fn name(&self) -> &'static str { "Win32 SendInput (Rust)" }
+    fn new() -> Self {
+        let vigem = vigem_client::Client::connect().ok().map(std::sync::Arc::new);
+        Self {
+            held_vk: HashMap::new(),
+            vigem,
+            pads: std::array::from_fn(|_| None),
+            last_vigem_try: std::time::Instant::now(),
+        }
+    }
+    fn name(&self) -> &'static str {
+        if self.vigem.is_some() {
+            "Windows ViGEmBus + Win32 (Rust)"
+        } else {
+            "Win32 SendInput (ViGEmBus belum terpasang)"
+        }
+    }
     fn keyboard_ready(&self) -> bool { true }
     fn mouse_ready(&self) -> bool { true }
-    fn vpad_ready(&self) -> bool { false }
+    fn vpad_ready(&self) -> bool { self.vigem.is_some() }
     fn status_message(&self) -> String {
-        "Windows Native Keyboard & Mouse Aim siap (Zero-Install). Untuk XInput Xbox 360 analog penuh, jalankan bridges/vigem_bridge.py.".to_string()
+        if self.vigem.is_some() {
+            "ViGEmBus Native aktif! Setiap HP otomatis muncul sebagai Xbox 360 Controller di Eden / Yuzu / Ryujinx / Steam / Game PC (hingga 4 slot, tanpa Python).".to_string()
+        } else {
+            "Driver ViGEmBus belum terpasang di Windows. Pasang driver resmi ViGEmBus sekali saja agar HP otomatis terdeteksi sebagai Xbox 360 Controller di Eden / Yuzu / Steam.".to_string()
+        }
     }
     fn send_vk(&self, vk: u16, ext: bool, down: bool) {
         let scan = unsafe { MapVirtualKeyW(vk as u32, 0) } as u16;
@@ -289,7 +314,67 @@ impl PlatformBackend {
         let inp = WinMouseInput { typ: 0, pad: 0, dx, dy, mouse_data: 0, flags: 0x0001, time: 0, extra: 0 };
         unsafe { SendInput(1, (&inp as *const WinMouseInput) as *const u8, std::mem::size_of::<WinMouseInput>() as i32); }
     }
-    fn update_vpad(&mut self, _slot: usize, _st: &ControllerState) {}
+    fn update_vpad(&mut self, slot: usize, st: &ControllerState) {
+        if slot >= DSU_MAX_SLOTS {
+            return;
+        }
+        if !st.connected {
+            if let Some(mut pad) = self.pads[slot].take() {
+                let _ = pad.unplug();
+            }
+            return;
+        }
+        if self.vigem.is_none() {
+            if self.last_vigem_try.elapsed() >= std::time::Duration::from_secs(3) {
+                self.last_vigem_try = std::time::Instant::now();
+                self.vigem = vigem_client::Client::connect().ok().map(std::sync::Arc::new);
+            }
+        }
+        let Some(client) = self.vigem.as_ref().cloned() else {
+            return;
+        };
+        if self.pads[slot].is_none() {
+            let mut pad = vigem_client::Xbox360Wired::new(client, vigem_client::TargetId::XBOX360_WIRED);
+            if pad.plugin().is_ok() && pad.wait_ready().is_ok() {
+                self.pads[slot] = Some(pad);
+            } else {
+                return;
+            }
+        }
+        let Some(pad) = self.pads[slot].as_mut() else {
+            return;
+        };
+
+        let mut raw: u16 = 0;
+        if st.dpad_up { raw |= vigem_client::XButtons::UP; }
+        if st.dpad_down { raw |= vigem_client::XButtons::DOWN; }
+        if st.dpad_left { raw |= vigem_client::XButtons::LEFT; }
+        if st.dpad_right { raw |= vigem_client::XButtons::RIGHT; }
+        if st.options { raw |= vigem_client::XButtons::START; }
+        if st.share { raw |= vigem_client::XButtons::BACK; }
+        if st.l3 { raw |= vigem_client::XButtons::LTHUMB; }
+        if st.r3 { raw |= vigem_client::XButtons::RTHUMB; }
+        if st.l1 { raw |= vigem_client::XButtons::LB; }
+        if st.r1 { raw |= vigem_client::XButtons::RB; }
+        if st.home { raw |= vigem_client::XButtons::GUIDE; }
+        if st.cross { raw |= vigem_client::XButtons::A; }
+        if st.circle { raw |= vigem_client::XButtons::B; }
+        if st.square { raw |= vigem_client::XButtons::X; }
+        if st.triangle { raw |= vigem_client::XButtons::Y; }
+
+        let lt = if st.l2 { 255u8 } else { (st.l2_analog.clamp(0.0, 1.0) * 255.0).round() as u8 };
+        let rt = if st.r2 { 255u8 } else { (st.r2_analog.clamp(0.0, 1.0) * 255.0).round() as u8 };
+        let gp = vigem_client::XGamepad {
+            buttons: vigem_client::XButtons { raw },
+            left_trigger: lt,
+            right_trigger: rt,
+            thumb_lx: (st.lx.clamp(-1.0, 1.0) * 32767.0).round() as i16,
+            thumb_ly: (st.ly.clamp(-1.0, 1.0) * 32767.0).round() as i16,
+            thumb_rx: (st.rx.clamp(-1.0, 1.0) * 32767.0).round() as i16,
+            thumb_ry: (st.ry.clamp(-1.0, 1.0) * 32767.0).round() as i16,
+        };
+        let _ = pad.update(&gp);
+    }
     fn release_all(&mut self) {
         let pairs: Vec<(u16, bool)> = self.held_vk.drain().collect();
         for (vk, ext) in pairs { self.send_vk(vk, ext, false); }
