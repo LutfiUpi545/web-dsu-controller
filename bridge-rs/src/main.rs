@@ -946,14 +946,27 @@ fn handle_host_ws(mut reader: ws::WsReader, sender: WsSender, app: Arc<SharedApp
             "set_global_profile" => {
                 let pid = cmd.str_or("profileId", "");
                 if !pid.is_empty() {
-                    g.cfg.global_profile_id = pid;
-                    g.cfg.save(&g.config_path);
+                    g.cfg.global_profile_id = pid.clone();
                     for s in 0..DSU_MAX_SLOTS {
+                        let sc = &g.cfg.slot_configs[s];
+                        let is_ovr = sc.str_or("mode", "global") == "override";
+                        let is_auto_bundle = sc.bool_or("autoBundle", false) || (is_ovr
+                            && matches!(sc.str_or("profileId", "").as_str(), "joycon_left" | "joycon_right" | "wii_nunchuk" | "wii_remote")
+                            && sc.get("motionOverride").is_none()
+                            && sc.get("gyroSensOverride").is_none()
+                            && sc.get("invertStickY").is_none());
+                        if is_auto_bundle {
+                            g.cfg.slot_configs[s] = Json::obj(vec![
+                                ("mode", Json::Str("global".into())),
+                                ("profileId", Json::Str(pid.clone())),
+                            ]);
+                        }
                         if g.cfg.slot_configs[s].str_or("mode", "global") != "override" {
                             g.push_assign_to_player(s);
                             g.sync_slot_outputs(s, &app.dsu);
                         }
                     }
+                    g.cfg.save(&g.config_path);
                     let full = g.build_full_state_json(&app.dsu);
                     g.broadcast_hosts(&full);
                 }

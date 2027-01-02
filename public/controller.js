@@ -1705,10 +1705,11 @@
     try { localStorage.setItem(AUTHOR_KEY, author); } catch {}
     const cleanItems = (draftLayout.items || []).map(({ _bw, _bh, _scale, ...rest }) => rest);
     return normalizeProfile({
-      id: localOverride?.id || ('local_' + Date.now()),
+      id: (localOverride && localOverride.baseLayout === (hostProfile.layout || '')) ? localOverride.id : ('local_' + (hostProfile.layout || 'custom') + '_' + Date.now()),
       name,
       authorDevice: author,
       layout: 'custom',
+      baseLayout: hostProfile.layout || currentProfile.baseLayout || '',
       orientation: draftLayout.orientation || currentProfile.orientation || 'landscape',
       customLayout: { orientation: draftLayout.orientation || currentProfile.orientation || 'landscape', items: cleanItems },
       motionMode: $('mfMotionMode').value,
@@ -1976,7 +1977,21 @@
       assignedSlot = msg.slot;
       hostProfileMode = msg.profileMode || 'global';
       isMuted = Boolean(msg.muted);
-      hostProfile = normalizeProfile(msg.profile || hostProfile);
+      const nextHost = normalizeProfile(msg.profile || hostProfile);
+      hostProfile = nextHost;
+      // Only keep localOverride if it was edited specifically for this host layout;
+      // otherwise switch immediately to the laptop's newly chosen mode (or any cached tweak for THAT layout).
+      if (localOverride && localOverride.baseLayout !== nextHost.layout) {
+        const match = loadCachedPresets().find((p) => p.baseLayout && p.baseLayout === nextHost.layout);
+        localOverride = match ? normalizeProfile(match) : null;
+        try {
+          if (localOverride) localStorage.setItem(ACTIVE_CACHE_KEY, JSON.stringify(localOverride));
+          else localStorage.removeItem(ACTIVE_CACHE_KEY);
+        } catch {}
+      } else if (!localOverride) {
+        const match = loadCachedPresets().find((p) => p.baseLayout && p.baseLayout === nextHost.layout);
+        if (match) localOverride = normalizeProfile(match);
+      }
       if (Array.isArray(msg.sharedProfiles)) {
         sharedVault = msg.sharedProfiles;
         renderVaultList();
